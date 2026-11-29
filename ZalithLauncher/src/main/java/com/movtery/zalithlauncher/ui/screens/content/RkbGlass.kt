@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +40,7 @@ object RkbTokens {
     val CardShape = RoundedCornerShape(20.dp)
     val ButtonShape = RoundedCornerShape(24.dp)
     const val GlassAlpha = 0.62f
-    const val BorderAlpha = 0.30f
+    const val BorderAlpha = 0.16f
     val ScreenPadding = 14.dp
 }
 
@@ -54,7 +55,7 @@ fun RkbGlassCard(
         modifier = modifier,
         shape = RkbTokens.CardShape,
         color = scheme.surface.copy(alpha = RkbTokens.GlassAlpha),
-        border = BorderStroke(1.dp, scheme.primary.copy(alpha = if (selected) 0.85f else RkbTokens.BorderAlpha))
+        border = BorderStroke(1.dp, if (selected) scheme.primary.copy(alpha = 0.85f) else Color.White.copy(alpha = RkbTokens.BorderAlpha))
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
@@ -74,19 +75,18 @@ fun RkbPageHeader(icon: Int, title: String, subtitle: String, modifier: Modifier
 }
 
 /**
- * Global backdrop drawn behind every screen: the user's wallpaper (image or video, chosen in
- * Settings > Launcher) or, without one, a dark blue gradient. A scrim keeps glass cards readable.
+ * Global backdrop drawn behind every screen: the selected background (default, built-in or imported;
+ * see [RkbBackgrounds]). Only a very light scrim is used so the picture stays clear; readability comes
+ * from the glass cards, not from darkening the image.
  */
 @Composable
 fun RkbBackdrop(modifier: Modifier = Modifier) {
-    val path = AllSettings.homeWallpaper.state
-    val file = remember(path) { path.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() } }
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF0A1F4D), Color(0xFF071228), Color(0xFF05070C))))
-    ) {
-        if (file != null) RkbWallpaperView(file = file, modifier = Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Color(0x59000000)))
+    val setting = AllSettings.homeWallpaper.state
+    // A selection pointing to a deleted file is cleared once, and the default is shown meanwhile.
+    LaunchedEffect(setting) { if (RkbBackgrounds.isStale(setting)) AllSettings.homeWallpaper.reset() }
+    val source = remember(setting) { RkbBackgrounds.resolve(setting) }
+    Box(modifier.fillMaxSize().background(Color(0xFF0B1A33))) {
+        RkbBackgroundImage(source, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Color(0x14000000)))
     }
 }

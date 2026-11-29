@@ -4,6 +4,7 @@
 package com.movtery.zalithlauncher.ui.screens.content
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.clickable
@@ -88,7 +89,7 @@ private fun HubCardItem(item: HubItem, modifier: Modifier, onClick: () -> Unit) 
         modifier = modifier.clickable(onClick = onClick),
         shape = RkbTokens.CardShape,
         color = scheme.surface.copy(alpha = RkbTokens.GlassAlpha),
-        border = BorderStroke(1.dp, scheme.primary.copy(alpha = RkbTokens.BorderAlpha))
+        border = BorderStroke(1.dp, Color.White.copy(alpha = RkbTokens.BorderAlpha))
     ) {
         Row(Modifier.padding(14.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(item.icon), contentDescription = null, tint = scheme.primary, modifier = Modifier.size(28.dp))
@@ -110,7 +111,7 @@ fun RkbBar(text: String, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         color = scheme.surface.copy(alpha = RkbTokens.GlassAlpha),
-        border = BorderStroke(1.dp, scheme.primary.copy(alpha = RkbTokens.BorderAlpha))
+        border = BorderStroke(1.dp, Color.White.copy(alpha = RkbTokens.BorderAlpha))
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("\u2190", style = MaterialTheme.typography.titleMedium, color = scheme.primary)

@@ -56,32 +56,5 @@ fun rememberWallpaperPicker(): () -> Unit {
 
 @Composable
 fun RkbWallpaperCard(modifier: Modifier = Modifier) {
-    val current = AllSettings.homeWallpaper.state
-    val pick = rememberWallpaperPicker()
-
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            TitleAndSummary(
-                modifier = Modifier.weight(1f),
-                title = "Home wallpaper",
-                summary = if (current.isBlank()) "Default background. Pick an image, GIF or video (plays muted, looping)."
-                else "Custom wallpaper is set (" + File(current).extension + ")."
-            )
-            Button(onClick = pick) { Text("Choose") }
-            if (current.isNotBlank()) {
-                OutlinedButton(onClick = {
-                    runCatching { File(current).delete() }
-                    AllSettings.homeWallpaper.reset()
-                }) { Text("Reset") }
-            }
-        }
-    }
+    com.movtery.zalithlauncher.ui.screens.content.RkbBackgroundManagerCard(modifier)
 }

@@ -48,6 +48,8 @@ import com.movtery.zalithlauncher.game.version.mod.AllModReader
 import com.movtery.zalithlauncher.game.version.mod.LocalMod
 import com.movtery.zalithlauncher.game.version.mod.isEnabled
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -67,16 +69,30 @@ fun RkbModSettingsScreen(
     val pending: SnapshotStateMap<String, Boolean> = remember { mutableStateMapOf() }
     var applying by remember { mutableStateOf(false) }
 
-    LaunchedEffect(version, reloadKey) {
+    var error by remember { mutableStateOf<String?>(null) }
+    // Keyed by the mods folder (a stable string), not by the Version object: a new object for the same
+    // instance used to restart the load and could leave "Loading mods..." showing forever.
+    val dirKey = version?.takeIf { it.isValid() }?.getGameDir()?.absolutePath
+
+    LaunchedEffect(dirKey, reloadKey) {
         pending.clear()
-        if (version == null || !version.isValid()) { mods = emptyList(); return@LaunchedEffect }
+        error = null
+        if (version == null || dirKey == null) { mods = emptyList(); loading = false; return@LaunchedEffect }
         loading = true
-        val dir = File(version.getGameDir(), VersionFolders.MOD.folderName)
-        mods = withContext(Dispatchers.IO) {
-            runCatching { AllModReader(dir).readAllLocals().filter { !it.notMod }.sortedBy { it.name.lowercase() } }
-                .getOrDefault(emptyList())
+        try {
+            val dir = File(version.getGameDir(), VersionFolders.MOD.folderName)
+            mods = withContext(Dispatchers.IO) {
+                if (!dir.isDirectory) emptyList()
+                else AllModReader(dir).readAllLocals().filter { !it.notMod }.sortedBy { it.name.lowercase() }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            mods = emptyList()
+            error = e.message ?: e.javaClass.simpleName
+        } finally {
+            loading = false // also runs when the effect is cancelled, so the spinner can never get stuck
         }
-        loading = false
     }
 
     // Desired state = pending change if any, else the file's current state.
@@ -85,13 +101,19 @@ fun RkbModSettingsScreen(
     val enabledNow = mods.count { desired(it) }
 
     Column(
-        modifier = modifier.fillMaxSize().padding(RkbTokens.ScreenPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = modifier.fillMaxSize().padding(horizontal = RkbTokens.ScreenPadding, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        RkbPageHeader(
-            R.drawable.ic_extension_outlined, "Mod Settings",
-            version?.let { "Enable or disable mods for ${it.getVersionName()}." } ?: "Select an instance to manage its mods."
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            androidx.compose.material3.Icon(painterResource(R.drawable.ic_extension_outlined), null, tint = scheme.primary, modifier = Modifier.size(26.dp))
+            Column {
+                Text("Mod Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    version?.let { "Enable or disable mods for ${it.getVersionName()}" } ?: "Select an instance to manage its mods",
+                    style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1
+                )
+            }
+        }
 
         if (version == null || !version.isValid()) {
             RkbGlassCard(Modifier.fillMaxWidth()) {
@@ -119,6 +141,11 @@ fun RkbModSettingsScreen(
             val list: @Composable (Modifier) -> Unit = { mod ->
                 when {
                     loading -> RkbGlassCard(mod) { Text("Loading mods...") }
+                    error != null -> RkbGlassCard(mod) {
+                        Text("Could not read the mods of this instance.", style = MaterialTheme.typography.titleSmall)
+                        Text(error ?: "", style = MaterialTheme.typography.bodySmall, color = scheme.error)
+                        OutlinedButton(onClick = { reloadKey++ }) { Text("Retry") }
+                    }
                     mods.isEmpty() -> RkbGlassCard(mod) {
                         Text("No mods found in this instance.", style = MaterialTheme.typography.titleSmall)
                         Text("Install mods from Download > Mods.", color = scheme.onSurfaceVariant)
@@ -177,12 +204,12 @@ fun RkbModSettingsScreen(
                     }
                 },
                 enabled = pending.isNotEmpty() && !applying,
-                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                 shape = RkbTokens.ButtonShape
             ) { Text(if (pending.isEmpty()) "Apply Changes" else "Apply Changes (${pending.size})") }
             OutlinedButton(
                 onClick = { onOpenFullManager(version) },
-                modifier = Modifier.heightIn(min = 52.dp),
+                modifier = Modifier.heightIn(min = 44.dp),
                 shape = RkbTokens.ButtonShape
             ) { Text("Full mod manager") }
         }

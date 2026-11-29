@@ -163,6 +163,8 @@ fun MainScreen(
     val inLauncherScreen = mainScreenKey == null || mainScreenKey is NormalNavKey.LauncherMain
 
     val isBackgroundValid = LocalBackgroundViewModel.current?.isValid == true
+    // Same back handling the old top bar used: goes through the normal system back dispatcher.
+    val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val launcherBackgroundOpacity = AllSettings.launcherBackgroundOpacity.state.toFloat() / 100f
 
     val backgroundColor = if (isBackgroundValid) {
@@ -182,7 +184,7 @@ fun MainScreen(
             selected = rkbSelectedDestination(mainScreenKey),
             showBack = !inLauncherScreen && rkbSelectedDestination(mainScreenKey)?.inPill != true,
             tasksActive = tasks.isNotEmpty(),
-            onBack = { screenBackStackModel.mainScreen.backStack.removeFirstOrNull() },
+            onBack = { backDispatcher?.onBackPressed() },
             onToggleTasks = { changeTasksExpandedState() },
             onSelect = { dest ->
                 val clear = screenBackStackModel.clearBeforeNavKeys

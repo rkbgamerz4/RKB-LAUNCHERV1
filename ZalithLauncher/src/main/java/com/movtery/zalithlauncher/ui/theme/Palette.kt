@@ -42,9 +42,12 @@ fun onBackgroundColor(): Color = MaterialTheme.colorScheme.onSurfaceVariant
 @Composable
 fun cardColor(
     influencedByBackground: Boolean = true
-): Color = influencedByBackgroundColor(
-    color = MaterialTheme.colorScheme.surfaceBright,
-    enabled = influencedByBackground
+): Color = glassIfOpaque(
+    influencedByBackgroundColor(
+        color = MaterialTheme.colorScheme.surfaceBright,
+        enabled = influencedByBackground
+    ),
+    alpha = 0.72f
 )
 @Composable
 fun onCardColor(): Color = MaterialTheme.colorScheme.onSurface
@@ -65,14 +68,25 @@ fun itemColor(
     influencedByBackground: Boolean = true,
     isDark: Boolean = isLauncherInDarkTheme()
 ): Color {
-    return influencedByBackgroundColor(
-        color = if (isDark) {
-            MaterialTheme.colorScheme.surfaceVariant
-        } else {
-            MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
-        },
-        enabled = influencedByBackground
+    return glassIfOpaque(
+        influencedByBackgroundColor(
+            color = if (isDark) {
+                MaterialTheme.colorScheme.surfaceVariant
+            } else {
+                MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
+            },
+            enabled = influencedByBackground
+        ),
+        alpha = 0.55f
     )
 }
+
+/**
+ * RKB: the launcher always has its own picture behind the UI, so surfaces that would be fully opaque
+ * (the old solid dark cards) become translucent "glass". A color that is already translucent (the
+ * legacy custom-background opacity setting) is left alone.
+ */
+private fun glassIfOpaque(color: Color, alpha: Float): Color =
+    if (color.alpha >= 0.999f) color.copy(alpha = alpha) else color
 @Composable
 fun onItemColor() = MaterialTheme.colorScheme.onSurface

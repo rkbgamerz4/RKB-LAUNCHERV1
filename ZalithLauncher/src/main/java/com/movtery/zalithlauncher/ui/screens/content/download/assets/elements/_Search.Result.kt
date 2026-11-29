@@ -118,7 +118,7 @@ fun ResultListLayout(
     modifier: Modifier = Modifier,
     classes: PlatformClasses,
     searchState: SearchAssetsState,
-    controllerHeight: Dp = 54.dp,
+    controllerHeight: Dp = 44.dp,
     controllerMinScale: Float = 0.9f,
     controllerMinAlpha: Float = 0.8f,
     onReload: () -> Unit = {},
@@ -159,36 +159,29 @@ fun ResultListLayout(
                 }
             }
 
-            Box(modifier = modifier) {
+            // RKB: the page controller is a fixed compact row under the list (it used to float over the
+            // list and cover item text on short landscape screens).
+            Column(modifier = modifier) {
                 ResultList(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     state = listState,
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 60.dp, bottom = 6.dp),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 6.dp),
                     classes = classes,
                     data = page.data,
                     swapToDownload = swapToDownload,
                     installedInfo = installedInfo
                 )
 
-                val targetScale = 1f - (1f - controllerMinScale) * fraction
-                val animatedScale by animateFloatAsState(targetScale)
-                val targetAlpha = 1f - (1f - controllerMinAlpha) * fraction
-                val animatedAlpha by animateFloatAsState(targetAlpha)
-
                 Row(
                     modifier = Modifier
+                        .fillMaxWidth()
                         .height(controllerHeight)
-                        .align(Alignment.TopEnd)
-                        .padding(top = 12.dp, end = 6.dp)
-                        .alpha(animatedAlpha)
-                        .graphicsLayer {
-                            scaleX = animatedScale
-                            scaleY = animatedScale
-                            transformOrigin = TransformOrigin(1f, 0f)
-                        }
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     PageController(
-                        modifier = Modifier.padding(end = 6.dp),
+                        modifier = Modifier,
                         page = page,
                         onPreviousPage = {
                             onPreviousPage(page.pageNumber)

@@ -7,6 +7,8 @@
 package com.movtery.zalithlauncher.ui.screens.main
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -100,36 +102,40 @@ fun rkbSelectedDestination(mainScreenKey: TitledNavKey?): RkbDestination? = when
 @Composable
 private fun RkbGlassPill(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(22.dp)
     Row(
         modifier = modifier
             .clip(shape)
-            .background(scheme.surface.copy(alpha = 0.62f), shape)
-            .border(1.dp, scheme.primary.copy(alpha = 0.35f), shape)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .background(scheme.surface.copy(alpha = 0.55f), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content
     )
 }
 
 @Composable
-private fun RkbPillItem(dest: RkbDestination, selected: Boolean, onClick: () -> Unit) {
+private fun RkbPillItem(dest: RkbDestination, selected: Boolean, compact: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(20.dp)
-    val tint = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant
+    val shape = RoundedCornerShape(18.dp)
+    val tint = if (selected) scheme.onPrimaryContainer else scheme.onSurface.copy(alpha = 0.85f)
+    val showLabel = !compact || selected
     Row(
         modifier = Modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = 32.dp)
             .clip(shape)
-            .background(if (selected) scheme.primaryContainer.copy(alpha = 0.85f) else Color.Transparent, shape)
-            .then(if (selected) Modifier.border(1.dp, scheme.primary.copy(alpha = 0.8f), shape) else Modifier)
+            .background(if (selected) scheme.primaryContainer.copy(alpha = 0.9f) else Color.Transparent, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = if (showLabel) 10.dp else 7.dp)
+            .semantics { contentDescription = dest.label },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
         Icon(painterResource(dest.icon), contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(dest.label, color = tint, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+        if (showLabel) {
+            Spacer(Modifier.width(5.dp))
+            Text(dest.label, color = tint, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+        }
     }
 }
 
@@ -152,24 +158,26 @@ fun RkbTopNavBar(
     val account = com.movtery.zalithlauncher.game.account.AccountsManager.currentAccountFlow
         .collectAsState().value
     var menuOpen by remember { mutableStateOf(false) }
+    // Portrait phones: icons only (selected tab keeps its label); tasks/settings move into the account menu.
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.statusBars).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (showBack) {
-            IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = scheme.onSurface)
             }
         }
         Image(
             painter = painterResource(R.drawable.rkb_logo),
             contentDescription = "RKB LAUNCHER",
-            modifier = Modifier.height(40.dp)
+            modifier = Modifier.height(30.dp)
         )
         RkbGlassPill(modifier = Modifier.weight(1f)) {
             Row(
@@ -178,12 +186,12 @@ fun RkbTopNavBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RkbDestination.entries.filter { it.inPill }.forEach { dest ->
-                    RkbPillItem(dest, dest == selected) { onSelect(dest) }
+                    RkbPillItem(dest, dest == selected, narrow) { onSelect(dest) }
                 }
             }
         }
         RkbGlassPill {
-            IconButton(onClick = onToggleTasks, modifier = Modifier.size(40.dp)) {
+            if (!narrow) IconButton(onClick = onToggleTasks, modifier = Modifier.size(36.dp)) {
                 Box {
                     Icon(painterResource(R.drawable.ic_assignment_filled), contentDescription = "Tasks", tint = scheme.onSurface, modifier = Modifier.size(22.dp))
                     if (tasksActive) {
@@ -194,7 +202,7 @@ fun RkbTopNavBar(
                     }
                 }
             }
-            IconButton(onClick = { onSelect(RkbDestination.Setting) }, modifier = Modifier.size(40.dp)) {
+            if (!narrow) IconButton(onClick = { onSelect(RkbDestination.Setting) }, modifier = Modifier.size(36.dp)) {
                 Icon(
                     painterResource(R.drawable.ic_settings_filled), contentDescription = "Settings",
                     tint = if (selected == RkbDestination.Setting) scheme.primary else scheme.onSurface,
@@ -204,8 +212,8 @@ fun RkbTopNavBar(
             Box {
                 Row(
                     modifier = Modifier
-                        .heightIn(min = 40.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .heightIn(min = 36.dp)
+                        .clip(RoundedCornerShape(18.dp))
                         .clickable { menuOpen = true }
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -214,7 +222,7 @@ fun RkbTopNavBar(
                         com.movtery.zalithlauncher.ui.screens.content.elements.PlayerFace(
                             modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape),
                             account = account,
-                            avatarSize = 28.dp
+                            avatarSize = 26.dp
                         )
                     } else {
                         Icon(painterResource(R.drawable.ic_person_outlined), contentDescription = "Account", tint = scheme.onSurface, modifier = Modifier.size(24.dp))
@@ -233,6 +241,18 @@ fun RkbTopNavBar(
                         onClick = { menuOpen = false; onSelect(RkbDestination.Account) },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_person_outlined), null) }
                     )
+                    if (narrow) {
+                        DropdownMenuItem(
+                            text = { Text("Settings") },
+                            onClick = { menuOpen = false; onSelect(RkbDestination.Setting) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_settings_filled), null) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (tasksActive) "Tasks (running)" else "Tasks") },
+                            onClick = { menuOpen = false; onToggleTasks() },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_assignment_filled), null) }
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("About") },
                         onClick = { menuOpen = false; onSelect(RkbDestination.About) },
@@ -323,13 +343,15 @@ fun RkbAccountChip() {
 @Composable
 fun RkbTabChip(selected: Boolean, onClick: () -> Unit, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val bg = if (selected) Brush.horizontalGradient(listOf(scheme.primaryContainer, scheme.primary))
-    else Brush.horizontalGradient(listOf(scheme.surfaceContainerHigh, scheme.surfaceContainerHigh))
+    val shape = RoundedCornerShape(50)
     Row(
         modifier = Modifier
-            .background(bg, RoundedCornerShape(12.dp))
+            .heightIn(min = 36.dp)
+            .clip(shape)
+            .background(if (selected) scheme.primaryContainer.copy(alpha = 0.92f) else scheme.surface.copy(alpha = 0.5f), shape)
+            .border(1.dp, if (selected) Color.Transparent else Color.White.copy(alpha = 0.18f), shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content
     )

@@ -5,6 +5,9 @@
 package com.movtery.zalithlauncher.ui.screens.content
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -77,41 +80,16 @@ fun RkbHomeScreen(
     val info = version?.getVersionInfo()
     val loaderName = info?.primaryLoader?.loader?.displayName?.takeIf { it.isNotBlank() }
     val mcVersion = info?.minecraftVersion
+    // Light text shadow instead of a dark overlay: the background picture stays fully visible.
+    val textShadow = Shadow(Color(0xAA000000), Offset(0f, 2f), 8f)
 
-    BoxWithConstraints(
-        modifier = modifier.fillMaxSize()
-    ) {
-        val wide = maxWidth >= 600.dp
-        // bottom-left scrim keeps the title readable on any wallpaper
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.linearGradient(listOf(Color(0xCC05070C), Color.Transparent), start = Offset(0f, Float.POSITIVE_INFINITY), end = Offset(Float.POSITIVE_INFINITY, 0f))
-            )
-        )
-
-        // Upcoming features: right column in landscape, a row above the title in portrait.
-        if (wide) {
-            Column(
-                Modifier.align(Alignment.BottomEnd).padding(20.dp).width(230.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                RkbUpcoming.entries.forEach { RkbComingSoonCard(it, Modifier.fillMaxWidth()) }
-            }
-        }
-
+    // The background itself is drawn once, behind every screen (RkbBackdrop).
+    Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 20.dp)
-                .widthIn(max = if (wide) 420.dp else 600.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
-            if (!wide) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RkbUpcoming.entries.forEach { RkbComingSoonCard(it, Modifier.weight(1f)) }
-                }
-                Spacer(Modifier.height(18.dp))
-            }
             Text(
                 text = buildAnnotatedString {
                     if (mcVersion != null) {
@@ -122,40 +100,37 @@ fun RkbHomeScreen(
                         }
                     } else append("No instance")
                 },
-                style = MaterialTheme.typography.displaySmall,
+                style = MaterialTheme.typography.headlineMedium.copy(shadow = textShadow),
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = version?.getVersionName() ?: "Tap the options button to choose or create one",
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color.White.copy(alpha = 0.8f),
+                text = version?.getVersionName() ?: "Open Instances to choose or create one",
+                style = MaterialTheme.typography.bodyMedium.copy(shadow = textShadow),
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onPlay,
-                    modifier = Modifier.weight(1f).height(52.dp),
-                    shape = RoundedCornerShape(26.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = scheme.primaryContainer,
-                        contentColor = scheme.onPrimaryContainer
-                    ),
-                    border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.7f))
+                    modifier = Modifier.widthIn(min = 140.dp, max = 190.dp).height(44.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp)
                 ) {
-                    Icon(painterResource(R.drawable.ic_play_arrow_filled), null, Modifier.size(24.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Launch", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Icon(painterResource(R.drawable.ic_play_arrow_filled), null, Modifier.size(22.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Launch", fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
                 }
                 OutlinedIconButton(
                     onClick = onOpenVersions,
-                    modifier = Modifier.size(52.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, scheme.outline)
+                    modifier = Modifier.size(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = IconButtonDefaults.outlinedIconButtonColors(containerColor = Color.White.copy(alpha = 0.16f)),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
                 ) {
                     Icon(painterResource(R.drawable.ic_settings_filled), contentDescription = "Choose or manage instance", tint = Color.White)
                 }

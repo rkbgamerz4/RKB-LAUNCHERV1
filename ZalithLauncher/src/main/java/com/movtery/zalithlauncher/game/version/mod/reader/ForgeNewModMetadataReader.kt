@@ -103,7 +103,7 @@ object ForgeNewModMetadataReader : ModMetadataReader {
 
             val mod = metadata.mods[0]
             val jarVersion = readVersion(zip, modFile)
-            val resolvedVersion = mod.version.replace("\${file.jarVersion}", jarVersion ?: "")
+            val resolvedVersion = mod.version.replace("\${file.jarVersion}", jarVersion ?: "").ifUnresolved(jarVersion ?: "")
             val loaderType = analyzeLoader(toml, mod.modId, loaderACC, defaultLoader)
             val icon = zip.tryGetIcon(metadata.logoFile)
 
@@ -112,7 +112,7 @@ object ForgeNewModMetadataReader : ModMetadataReader {
                 fileSize = FileUtils.sizeOf(modFile),
                 id = mod.modId,
                 loader = loaderType,
-                name = mod.displayName,
+                name = mod.displayName.ifUnresolved(mod.modId.ifUnresolved(modFile.name.substringBefore(".jar"))),
                 description = mod.description,
                 version = resolvedVersion,
                 authors = mod.authors ?: emptyList(),
@@ -189,7 +189,7 @@ object ForgeNewModMetadataReader : ModMetadataReader {
 
             val mod = metadata.mods[0]
             val jarVersion = readVersionApache(zip, modFile)
-            val resolvedVersion = mod.version.replace("\${file.jarVersion}", jarVersion ?: "")
+            val resolvedVersion = mod.version.replace("\${file.jarVersion}", jarVersion ?: "").ifUnresolved(jarVersion ?: "")
             val loaderType = analyzeLoader(toml, mod.modId, loaderACC, defaultLoader)
             val icon = zip.tryGetIcon(metadata.logoFile)
 
@@ -198,7 +198,7 @@ object ForgeNewModMetadataReader : ModMetadataReader {
                 fileSize = FileUtils.sizeOf(modFile),
                 id = mod.modId,
                 loader = loaderType,
-                name = mod.displayName,
+                name = mod.displayName.ifUnresolved(mod.modId.ifUnresolved(modFile.name.substringBefore(".jar"))),
                 description = mod.description,
                 version = resolvedVersion,
                 authors = mod.authors ?: emptyList(),
@@ -285,3 +285,10 @@ object ForgeNewModMetadataReader : ModMetadataReader {
         return defaultLoader
     }
 }
+
+/**
+ * Some jars ship an unprocessed template (e.g. `${mod_name}`, `${mod_version}`) in mods.toml because
+ * their build never substituted it. Showing that raw text is useless, so use the fallback instead.
+ */
+private fun String.ifUnresolved(fallback: String): String =
+    if (contains("\${") || isBlank()) fallback else this

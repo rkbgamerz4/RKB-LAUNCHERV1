@@ -5,6 +5,16 @@
 package com.movtery.zalithlauncher.ui.screens.content
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -112,103 +122,103 @@ fun RkbInstancesScreen(
             submitError = submitError
         )
 
+        var searchOpen by remember { mutableStateOf(false) }
+        val searchFocus = remember { FocusRequester() }
+        val glass = scheme.surface.copy(alpha = RkbTokens.GlassAlpha)
+
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            RkbPageHeader(R.drawable.ic_folder_outlined, "Instances", "Manage your Minecraft instances")
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    placeholder = { Text("Search instances...") }
-                )
-                Button(
-                    onClick = { backScreenViewModel.navigateToNewInstance() },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.heightIn(min = 52.dp)
-                ) {
-                    Icon(painterResource(R.drawable.ic_add), null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Create Instance", maxLines = 1, softWrap = false)
-                }
-            }
+            // Compact header: search icon in the left corner, tiny "+" in the right corner.
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                RkbDropdown(
-                    label = listOf("Default order", "Name A-Z", "Name Z-A")[sort],
-                    options = listOf("Default order", "Name A-Z", "Name Z-A").mapIndexed { i, t -> t to { sort = i } }
-                )
-                val loaders = remember {
-                    listOf("All Loaders" to LOADER_ALL, "Vanilla" to LOADER_VANILLA) +
-                        ModLoader.entries.filter { it.isLoader }.map { it.displayName to it.name }
-                }
-                RkbDropdown(
-                    label = loaders.firstOrNull { it.second == loaderChoice }?.first ?: "All Loaders",
-                    options = loaders.map { (name, id) -> name to { loaderChoice = id } }
-                )
-            }
-
-            Surface(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                shape = RkbTokens.CardShape,
-                color = scheme.surface.copy(alpha = RkbTokens.GlassAlpha),
-                border = BorderStroke(1.dp, scheme.primary.copy(alpha = RkbTokens.BorderAlpha))
-            ) {
-                if (shown.isNotEmpty()) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 300.dp),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                if (searchOpen) {
+                    IconButton(onClick = { searchOpen = false; query = "" }, modifier = Modifier.size(36.dp)) {
+                        Icon(painterResource(R.drawable.ic_close), contentDescription = "Close search")
+                    }
+                    Surface(
+                        modifier = Modifier.weight(1f).height(36.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        color = glass,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
                     ) {
-                        items(shown, key = { it.toString() }) { version ->
-                            VersionItemLayout(
-                                modifier = Modifier.fillMaxWidth(),
-                                version = version,
-                                selected = version == current,
-                                submitError = submitError,
-                                onSelected = {
-                                    if (version != current && !VersionsManager.saveVersion(version)) {
-                                        operation = VersionsOperation.InvalidDelete(version)
-                                    }
-                                },
-                                onSettingsClick = { navigateToVersions(version) },
-                                onRenameClick = { operation = VersionsOperation.Rename(version) },
-                                onCopyClick = { operation = VersionsOperation.Copy(version) },
-                                onExportClick = { navigateToExport(version) },
-                                onDeleteClick = { operation = VersionsOperation.Delete(version) },
-                                onPinned = { resortKey++ }
-                            )
+                        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(painterResource(R.drawable.ic_search), null, Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
+                            Spacer(Modifier.width(8.dp))
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (query.isEmpty()) Text("Search instances", color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                                BasicTextField(
+                                    value = query,
+                                    onValueChange = { query = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
+                                    cursorBrush = SolidColor(scheme.primary),
+                                    modifier = Modifier.fillMaxWidth().focusRequester(searchFocus)
+                                )
+                            }
                         }
                     }
+                    LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() } }
                 } else {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        if (allVersions.isEmpty()) {
-                            Text("NO INSTANCES YET", style = MaterialTheme.typography.titleMedium)
-                            Text("Create your first Minecraft instance.", color = scheme.onSurfaceVariant)
-                            Spacer(Modifier.height(12.dp))
-                            OutlinedButton(onClick = { backScreenViewModel.navigateToNewInstance() }) {
-                                Icon(painterResource(R.drawable.ic_add), null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Add Instance")
-                            }
-                        } else {
-                            Text("NO MATCHING INSTANCES", style = MaterialTheme.typography.titleMedium)
-                            Text("Change the search text or the loader filter.", color = scheme.onSurfaceVariant)
-                        }
+                    IconButton(onClick = { searchOpen = true }, modifier = Modifier.size(36.dp)) {
+                        Icon(painterResource(R.drawable.ic_search), contentDescription = "Search instances")
+                    }
+                    Text("Instances", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
+                    RkbFilterMenu(
+                        sort = sort, onSort = { sort = it },
+                        loaderChoice = loaderChoice, onLoader = { loaderChoice = it }
+                    )
+                }
+                FilledIconButton(
+                    onClick = { backScreenViewModel.navigateToNewInstance() },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(painterResource(R.drawable.ic_add), contentDescription = "New instance", modifier = Modifier.size(20.dp))
+                }
+            }
+
+            if (shown.isNotEmpty()) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 300.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(shown, key = { it.toString() }) { version ->
+                        VersionItemLayout(
+                            modifier = Modifier.fillMaxWidth(),
+                            version = version,
+                            selected = version == current,
+                            submitError = submitError,
+                            influencedByBackground = false,
+                            color = glass,
+                            onSelected = {
+                                if (version != current && !VersionsManager.saveVersion(version)) {
+                                    operation = VersionsOperation.InvalidDelete(version)
+                                }
+                            },
+                            onSettingsClick = { navigateToVersions(version) },
+                            onRenameClick = { operation = VersionsOperation.Rename(version) },
+                            onCopyClick = { operation = VersionsOperation.Copy(version) },
+                            onExportClick = { navigateToExport(version) },
+                            onDeleteClick = { operation = VersionsOperation.Delete(version) },
+                            onPinned = { resortKey++ }
+                        )
+                    }
+                }
+            } else {
+                RkbGlassCard(Modifier.fillMaxWidth()) {
+                    if (allVersions.isEmpty()) {
+                        Text("No instances yet", style = MaterialTheme.typography.titleMedium)
+                        Text("Tap + to create your first Minecraft instance.", color = scheme.onSurfaceVariant)
+                    } else {
+                        Text("No matching instances", style = MaterialTheme.typography.titleMedium)
+                        Text("Change the search text or the filter.", color = scheme.onSurfaceVariant)
                     }
                 }
             }
@@ -216,18 +226,33 @@ fun RkbInstancesScreen(
     }
 }
 
+/** Single small filter button: sort order and loader filter in one menu. */
 @Composable
-private fun RkbDropdown(label: String, options: List<Pair<String, () -> Unit>>) {
+private fun RkbFilterMenu(sort: Int, onSort: (Int) -> Unit, loaderChoice: String, onLoader: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val active = sort != 0 || loaderChoice != LOADER_ALL
     Box {
-        OutlinedButton(onClick = { open = true }, shape = RoundedCornerShape(14.dp)) {
-            Text(label, maxLines = 1)
-            Spacer(Modifier.width(4.dp))
-            Icon(painterResource(R.drawable.ic_keyboard_arrow_down), null, modifier = Modifier.size(18.dp))
+        IconButton(onClick = { open = true }, modifier = Modifier.size(36.dp)) {
+            Icon(
+                painterResource(R.drawable.ic_filter_alt_outlined), contentDescription = "Filter and sort",
+                tint = if (active) MaterialTheme.colorScheme.primary else LocalContentColor.current
+            )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { (text, action) ->
-                DropdownMenuItem(text = { Text(text) }, onClick = { open = false; action() })
+            listOf("Default order", "Name A-Z", "Name Z-A").forEachIndexed { i, label ->
+                DropdownMenuItem(
+                    text = { Text(label, fontWeight = if (sort == i) FontWeight.Bold else FontWeight.Normal) },
+                    onClick = { onSort(i); open = false }
+                )
+            }
+            HorizontalDivider()
+            val loaders = listOf("All loaders" to LOADER_ALL, "Vanilla" to LOADER_VANILLA) +
+                ModLoader.entries.filter { it.isLoader }.map { it.displayName to it.name }
+            loaders.forEach { (label, id) ->
+                DropdownMenuItem(
+                    text = { Text(label, fontWeight = if (loaderChoice == id) FontWeight.Bold else FontWeight.Normal) },
+                    onClick = { onLoader(id); open = false }
+                )
             }
         }
     }

@@ -108,6 +108,9 @@ fun ScreenBackStackViewModel.navigateToDownload(targetScreen: TitledNavKey? = nu
  */
 fun ScreenBackStackViewModel.navigateToNewInstance() {
     RkbDownloadHub.page = RkbDownloadHub.Page.Hub
+    // Always start from the version list: the nested game stack otherwise keeps the page of the
+    // previous visit (e.g. an old version's loader screen) and "Create" would reopen that.
+    downloadGameScreen.clearWith(NormalNavKey.DownloadGame.SelectGameVersion)
     downloadScreen.clearWith(downloadGameScreen)
     mainScreen.removeAndNavigateTo(
         removes = clearBeforeNavKeys,
@@ -185,9 +188,7 @@ fun DownloadScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
             } else {
-                if (page == RkbDownloadHub.Page.Browse) {
-                    RkbDownloadHeader()
-                } else {
+                if (page != RkbDownloadHub.Page.Browse) {
                     Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                         RkbBar(text = "New Instance") { RkbDownloadHub.page = RkbDownloadHub.Page.Hub }
                     }
@@ -217,25 +218,6 @@ fun DownloadScreen(
 }
 
 @Composable
-private fun RkbDownloadHeader() {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(painterResource(R.drawable.ic_download_2_outlined), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text("Download", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(
-                "Explore and download mods, modpacks, resource packs, shaders and worlds",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
 private fun TabMenu(
     modifier: Modifier = Modifier,
     isVisible: Boolean,
@@ -243,23 +225,24 @@ private fun TabMenu(
     backScreenViewModel: ScreenBackStackViewModel,
     hideModpack: Boolean = false,
 ) {
+    val vm = backScreenViewModel
     val downloadsList = listOf(
-        CategoryItem(backScreenViewModel.downloadModScreen, { CategoryIcon(R.drawable.ic_extension_outlined, R.string.download_category_mod) }, R.string.download_category_mod),
-        CategoryItem(backScreenViewModel.downloadModPackScreen, { CategoryIcon(R.drawable.ic_package_2_outlined, R.string.download_category_modpack) }, R.string.download_category_modpack),
-        CategoryItem(backScreenViewModel.downloadResourcePackScreen, { CategoryIcon(R.drawable.ic_format_paint_outlined, R.string.download_category_resource_pack) }, R.string.download_category_resource_pack),
-        CategoryItem(backScreenViewModel.downloadSavesScreen, { CategoryIcon(R.drawable.ic_public, R.string.download_category_saves) }, R.string.download_category_saves),
-        CategoryItem(backScreenViewModel.downloadShadersScreen, { CategoryIcon(R.drawable.ic_lightbulb, R.string.download_category_shaders) }, R.string.download_category_shaders),
-        CategoryItem(backScreenViewModel.downloadGameScreen, { CategoryIcon(R.drawable.ic_sports_esports_outlined, R.string.download_category_game) }, R.string.download_category_game),
+        CategoryItem(vm.downloadModScreen, { CategoryIcon(R.drawable.ic_extension_outlined, R.string.download_category_mod) }, R.string.download_category_mod),
+        CategoryItem(vm.downloadResourcePackScreen, { CategoryIcon(R.drawable.ic_format_paint_outlined, R.string.download_category_resource_pack) }, R.string.download_category_resource_pack),
+        CategoryItem(vm.downloadShadersScreen, { CategoryIcon(R.drawable.ic_lightbulb, R.string.download_category_shaders) }, R.string.download_category_shaders),
+        CategoryItem(vm.downloadSavesScreen, { CategoryIcon(R.drawable.ic_public, R.string.download_category_saves) }, R.string.download_category_saves),
+        CategoryItem(vm.downloadModPackScreen, { CategoryIcon(R.drawable.ic_package_2_outlined, R.string.download_category_modpack) }, R.string.download_category_modpack),
+        CategoryItem(vm.downloadGameScreen, { CategoryIcon(R.drawable.ic_sports_esports_outlined, R.string.download_category_game) }, R.string.download_category_game),
+        CategoryItem(vm.downloadFavoritesScreen, { CategoryIcon(R.drawable.ic_favorite_outlined, R.string.download_category_favorites) }, R.string.download_category_favorites),
         CategoryItem(NormalNavKey.SearchId, { CategoryIcon(R.drawable.ic_card, R.string.download_category_by_id) }, R.string.download_category_by_id, division = true),
-        CategoryItem(backScreenViewModel.downloadFavoritesScreen, { CategoryIcon(R.drawable.ic_favorite_outlined, R.string.download_category_favorites) }, R.string.download_category_favorites),
-    ).filter { !(hideModpack && it.key === backScreenViewModel.downloadModPackScreen) }
+    ).filter { !(hideModpack && it.key === vm.downloadModPackScreen) }
 
     val scrollState = rememberScrollState()
     Row(
         modifier = modifier
             .horizontalScroll(scrollState)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         downloadsList.forEach { item ->
@@ -268,7 +251,14 @@ private fun TabMenu(
                 item.icon()
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = stringResource(item.textRes),
+                    text = when (item.key) {
+                        vm.downloadResourcePackScreen -> "Resource Packs"
+                        vm.downloadShadersScreen -> "Shaders"
+                        vm.downloadSavesScreen -> "Worlds"
+                        vm.downloadModPackScreen -> "Modpacks"
+                        vm.downloadGameScreen -> "Install Vanilla"
+                        else -> stringResource(item.textRes)
+                    },
                     maxLines = 1,
                     style = MaterialTheme.typography.labelLarge
                 )
