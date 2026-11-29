@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -349,8 +351,19 @@ fun DownloadAssetsScreen(
     versionsUIWeight: Float = 6.5f,
     projectUIWeight: Float = 3.5f,
     installedChecker: ((PlatformVersion) -> InstalledMod?)? = null,
+    /** Reports the loading/loaded/failed state of the version list (used by the Modpack bottom bar). */
+    onVersionsState: (DownloadAssetsState<List<VersionInfoMap>>) -> Unit = {},
+    /** Reports the project title once it is known. */
+    onProjectTitle: (String?) -> Unit = {},
+    /** When the pane is narrower than this, the project info column is hidden so the versions stay usable. */
+    hideProjectInfoBelow: Dp = 0.dp,
 ) {
     val viewModel: DownloadScreenViewModel = rememberDownloadAssetsViewModel(key)
+
+    LaunchedEffect(viewModel.versionsResult) { onVersionsState(viewModel.versionsResult) }
+    LaunchedEffect(viewModel.projectResult) {
+        onProjectTitle((viewModel.projectResult as? DownloadAssetsState.Success)?.result?.first?.platformTitle())
+    }
 
     BaseScreen(
         levels1 = listOf(
@@ -359,13 +372,15 @@ fun DownloadAssetsScreen(
         Triple(parentScreenKey, parentCurrentKey, false),
         Triple(key, currentKey, false),
     ) { isVisible ->
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val showProjectInfo = maxWidth >= hideProjectInfoBelow
         Row(
             modifier = Modifier.fillMaxSize()
         ) {
             val yOffset by swapAnimateDpAsState(targetValue = (-40).dp, swapIn = isVisible)
             Versions(
                 modifier = Modifier
-                    .weight(versionsUIWeight)
+                    .weight(if (showProjectInfo) versionsUIWeight else 1f)
                     .fillMaxHeight()
                     .offset { IntOffset(x = 0, y = yOffset.roundToPx()) },
                 viewModel = viewModel,
@@ -394,6 +409,7 @@ fun DownloadAssetsScreen(
                 swapIn = isVisible,
                 isHorizontal = true
             )
+            if (showProjectInfo) {
             ProjectInfo(
                 modifier = Modifier
                     .weight(projectUIWeight)
@@ -410,6 +426,8 @@ fun DownloadAssetsScreen(
                     eventViewModel.sendEvent(EventViewModel.Event.OpenLink(url))
                 }
             )
+            }
+        }
         }
     }
 }

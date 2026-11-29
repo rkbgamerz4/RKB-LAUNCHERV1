@@ -18,6 +18,20 @@
 
 package com.movtery.zalithlauncher.ui.screens.content.download
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import com.movtery.zalithlauncher.ui.screens.content.download.assets.elements.DownloadAssetsState
+import com.movtery.zalithlauncher.ui.screens.content.download.assets.elements.VersionInfoMap
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -319,6 +333,22 @@ fun DownloadModPackScreen(
             selectedAssets = NormalNavKey.DownloadAssets(platform, projectId, PlatformClasses.MOD_PACK, iconUrl)
         }
     }
+    // State reported by the versions pane, used by the bottom download bar.
+    var versionsState by remember(selectedAssets) {
+        mutableStateOf<DownloadAssetsState<List<VersionInfoMap>>?>(null)
+    }
+    var projectTitle by remember(selectedAssets) { mutableStateOf<String?>(null) }
+
+    /** Starts the same flow as tapping a version: compatibility warning -> (notification warning) -> install. */
+    val startInstall: (PlatformVersion, String?) -> Unit = start@{ version, iconUrl ->
+        if (viewModel.installOperation !is ModPackInstallOperation.None) return@start //already busy: no duplicate
+        viewModel.installOperation = if (!NotificationManager.checkNotificationEnabled(context)) {
+            ModPackInstallOperation.WarningForNotification(version, iconUrl)
+        } else {
+            ModPackInstallOperation.Warning(version, iconUrl)
+        }
+    }
+
     val versionsPane: @Composable (NormalNavKey.DownloadAssets) -> Unit = { assetsKey ->
         androidx.compose.runtime.key(assetsKey) {
             DownloadAssetsScreen(
@@ -328,37 +358,112 @@ fun DownloadModPackScreen(
                 currentKey = assetsKey,
                 key = assetsKey,
                 eventViewModel = eventViewModel,
-                onItemClicked = { _, version, iconUrl, _ ->
-                    if (viewModel.installOperation !is ModPackInstallOperation.None) {
-                        //不是待安装状态，拒绝此次安装
-                        return@DownloadAssetsScreen
-                    }
-                    viewModel.installOperation = if (!NotificationManager.checkNotificationEnabled(context)) {
-                        //警告通知权限
-                        ModPackInstallOperation.WarningForNotification(version, iconUrl)
-                    } else {
-                        ModPackInstallOperation.Warning(version, iconUrl)
-                    }
-                }
+                onVersionsState = { versionsState = it },
+                onProjectTitle = { projectTitle = it },
+                // the side-by-side info column is too cramped next to the search pane
+                hideProjectInfoBelow = 520.dp,
+                onItemClicked = { _, version, iconUrl, _ -> startInstall(version, iconUrl) }
             )
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val selected = selectedAssets
-        if (maxWidth > maxHeight) {
-            Row(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(if (selected == null) 1f else 0.58f).fillMaxHeight()) { searchPane() }
-                if (selected != null) {
-                    Box(Modifier.weight(0.42f).fillMaxHeight().padding(start = 8.dp)) { versionsPane(selected) }
+    // The best version for the bottom action: the one matching the current instance if any, else the first listed.
+    val bestVersion: PlatformVersion? = (versionsState as? DownloadAssetsState.Success)?.result?.let { groups ->
+        (groups.firstOrNull { it.isAdapt && it.versions.isNotEmpty() } ?: groups.firstOrNull { it.versions.isNotEmpty() })
+            ?.versions?.firstOrNull()
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val selected = selectedAssets
+            if (maxWidth > maxHeight) {
+                Row(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(if (selected == null) 1f else 0.58f).fillMaxHeight()) { searchPane() }
+                    if (selected != null) {
+                        Box(Modifier.weight(0.42f).fillMaxHeight().padding(start = 8.dp)) { versionsPane(selected) }
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) { searchPane() }
+                    if (selected != null) {
+                        Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) { versionsPane(selected) }
+                    }
                 }
             }
-        } else {
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) { searchPane() }
-                if (selected != null) {
-                    Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) { versionsPane(selected) }
-                }
+        }
+
+        selectedAssets?.let { selected ->
+            ModpackDownloadBar(
+                title = projectTitle,
+                versionsState = versionsState,
+                bestVersion = bestVersion,
+                busy = viewModel.installOperation !is ModPackInstallOperation.None,
+                installing = viewModel.installOperation is ModPackInstallOperation.Install,
+                onDownload = { bestVersion?.let { startInstall(it, selected.iconUrl) } }
+            )
+        }
+    }
+}
+
+/**
+ * Bottom action of the Modpack page. It is only shown once a modpack is selected and starts the real
+ * install flow ([startInstall]); it stays disabled while versions load, when none are available, and
+ * while another install/confirmation is running, so it cannot start a duplicate download.
+ */
+@Composable
+private fun ModpackDownloadBar(
+    title: String?,
+    versionsState: DownloadAssetsState<List<VersionInfoMap>>?,
+    bestVersion: PlatformVersion?,
+    busy: Boolean,
+    installing: Boolean,
+    onDownload: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val subtitle = when {
+        installing -> "Installing\u2026"
+        versionsState == null || versionsState is DownloadAssetsState.Getting -> "Loading versions\u2026"
+        versionsState is DownloadAssetsState.Error -> "Could not load versions \u2014 tap the list to retry"
+        bestVersion == null -> "No downloadable version found"
+        else -> bestVersion.platformDisplayName()
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = scheme.surface.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title ?: "Selected modpack",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Button(
+                onClick = onDownload,
+                enabled = bestVersion != null && !busy,
+                modifier = Modifier.heightIn(min = 44.dp),
+                shape = RoundedCornerShape(22.dp)
+            ) {
+                Icon(painterResource(R.drawable.ic_download_2_outlined), null, Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (installing) "Installing" else "Download", maxLines = 1, softWrap = false)
             }
         }
     }

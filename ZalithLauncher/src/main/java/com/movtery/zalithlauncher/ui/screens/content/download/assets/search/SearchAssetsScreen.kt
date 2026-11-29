@@ -18,6 +18,7 @@
 
 package com.movtery.zalithlauncher.ui.screens.content.download.assets.search
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -295,12 +296,16 @@ fun SearchAssetsScreen(
         Triple(parentScreenKey, parentCurrentKey, false),
         Triple(screenKey, currentKey, false)
     ) { isVisible ->
+        BoxWithConstraints {
+        // Narrow panes (portrait, or beside the Modpack versions pane) need a wider filter column,
+        // otherwise its labels and the Import button are clipped.
+        val narrow = maxWidth < 560.dp
         Row {
             val yOffset by swapAnimateDpAsState(targetValue = (-40).dp, swapIn = isVisible)
             ResultListLayout(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .weight(7f)
+                    .weight(if (narrow) 6f else 7f)
                     .offset { IntOffset(x = 0, y = yOffset.roundToPx()) },
                 classes = platformClasses,
                 searchState = viewModel.searchResult,
@@ -366,7 +371,7 @@ fun SearchAssetsScreen(
             SearchFilter(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .weight(3f)
+                    .weight(if (narrow) 4f else 3f)
                     .offset { IntOffset(x = xOffset.roundToPx(), y = 0) },
                 contentPadding = PaddingValues(top = 12.dp, bottom = 12.dp, end = 12.dp),
                 enablePlatform = enablePlatform,
@@ -414,6 +419,7 @@ fun SearchAssetsScreen(
                 },
                 extraFilter = extraFilter
             )
+        }
         }
     }
 }
