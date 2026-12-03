@@ -3,6 +3,12 @@
  */
 package com.movtery.zalithlauncher.ui.screens.content.settings
 
+import com.movtery.zalithlauncher.game.perf.RkbSessionStats
+import com.movtery.zalithlauncher.game.perf.RkbPerfProfile
+import com.movtery.zalithlauncher.game.perf.RkbPerf
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +47,7 @@ fun RkbPerformanceCard(modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            RkbProfileSection()
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TitleAndSummary(
                     modifier = Modifier.weight(1f),
@@ -69,5 +76,85 @@ fun RkbPerformanceCard(modifier: Modifier = Modifier) {
                 OutlinedButton(onClick = { RkbLaunchTrace.clear(); refresh++ }) { Text("Clear timing history") }
             }
         }
+    }
+}
+
+private fun fmtMs(ms: Long?): String = if (ms == null) "not detected" else String.format(java.util.Locale.US, "%.1f s", ms / 1000.0)
+
+private fun thermalName(s: Int?): String = when (s) {
+    null -> "n/a"
+    0 -> "none"
+    1 -> "light"
+    2 -> "moderate"
+    3 -> "severe"
+    else -> "critical"
+}
+
+/** Profile chooser + device facts + the sessions that were really measured. */
+@Composable
+private fun RkbProfileSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val device = remember { RkbPerf.readDevice(context) }
+    val recommended = remember(device) { RkbPerf.recommended(device) }
+    val selected = RkbPerfProfile.fromId(AllSettings.rkbPerfProfile.state)
+    var refresh by remember { mutableIntStateOf(0) }
+    val sessions = remember(refresh) { RkbSessionStats.recent().takeLast(5).reversed() }
+
+    Text("Performance profile", style = MaterialTheme.typography.titleSmall)
+    Text(
+        "${device.cores} cores, ${device.totalRamMb} MB RAM" + (device.soc?.let { ", $it" } ?: "") +
+            ", Android API ${device.apiLevel}, ${device.abi}. Suggested for this device: ${recommended.label}.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        RkbPerfProfile.entries.forEach { p ->
+            FilterChip(
+                selected = p == selected,
+                onClick = { AllSettings.rkbPerfProfile.save(p.id) },
+                label = { Text(p.label) }
+            )
+        }
+    }
+    Text(selected.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        "Applies to the next game start. These are standard Java options, but they are not guaranteed to be faster " +
+            "on every device: compare the measured sessions below and switch back to Balanced if a profile does not help. " +
+            "Your RAM setting is never changed.",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    Text("Measured game sessions (this device)", style = MaterialTheme.typography.titleSmall)
+    if (sessions.isEmpty()) {
+        Text(
+            "Nothing measured yet. Play for a minute and come back: startup time and FPS are recorded automatically.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    } else {
+        sessions.forEach { s ->
+            Text(
+                RkbPerfProfile.fromId(s.profile).label + " \u2022 " + s.version + " \u2022 " + s.xmxMb + " MB heap" +
+                    "\nPLAY to Minecraft start: " + fmtMs(s.toGameMainMs) +
+                    "  |  to sound engine (startup proxy): " + fmtMs(s.toSoundReadyMs) +
+                    "\nLast singleplayer world load: " + fmtMs(s.lastWorldLoadMs) +
+                    "\nFPS avg " + (s.avgFps?.toString() ?: "n/a") + ", low " + (s.lowFps?.toString() ?: "n/a") +
+                    ", max " + (s.maxFps?.toString() ?: "n/a") + " over " + s.fpsSeconds + " s" +
+                    "  |  peak thermal: " + thermalName(s.maxThermal),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Text(
+            "Milestones are read from Minecraft's log text and can be missing on some versions. " +
+                "Joining a remote server is not measured (the log has no reliable marker for it). " +
+                "\"Low\" is the 5th percentile of per-second FPS, not a true 1% low.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedButton(onClick = { RkbSessionStats.clear(); refresh++ }) { Text("Clear measured sessions") }
     }
 }

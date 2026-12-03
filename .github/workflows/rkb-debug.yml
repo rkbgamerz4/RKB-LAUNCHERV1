@@ -2,7 +2,7 @@ name: RKB Debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [rkb-launcher]
+    branches: [rkb-launcher, feature/rkb-final-redesign]
 jobs:
   build:
     runs-on: ubuntu-latest

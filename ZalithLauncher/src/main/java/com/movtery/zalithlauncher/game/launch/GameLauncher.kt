@@ -226,9 +226,30 @@ class GameLauncher(
     }
 
     override fun progressFinalUserArgs(args: MutableList<String>, ramAllocation: Int) {
-        super.progressFinalUserArgs(args, version.getRamAllocation(activity))
+        val ram = version.getRamAllocation(activity)
+        super.progressFinalUserArgs(args, ram)
         if (Renderers.isCurrentRendererValid()) {
             args.add("-Dorg.lwjgl.opengl.libname=${getRendererLibrary()}")
+        }
+        // RKB: opt-in performance profile. Balanced adds NOTHING to the arguments (identical to before).
+        runCatching {
+            val dir = com.movtery.zalithlauncher.path.PathManager.DIR_FILES_PRIVATE
+            var profile = com.movtery.zalithlauncher.game.perf.RkbPerfProfile.fromId(AllSettings.rkbPerfProfile.getValue())
+            // A previous non-Balanced launch that never produced a Minecraft log line: do not repeat it.
+            val failedBefore = com.movtery.zalithlauncher.game.perf.RkbPerfGuard.previousLaunchFailed(dir)
+            if (failedBefore != null && profile != com.movtery.zalithlauncher.game.perf.RkbPerfProfile.Balanced) {
+                Logger.warning(TAG, "Profile '$failedBefore' did not start the game last time; using Balanced.")
+                AllSettings.rkbPerfProfile.save(com.movtery.zalithlauncher.game.perf.RkbPerfProfile.Balanced.id)
+                profile = com.movtery.zalithlauncher.game.perf.RkbPerfProfile.Balanced
+            }
+            if (profile == com.movtery.zalithlauncher.game.perf.RkbPerfProfile.Balanced) {
+                com.movtery.zalithlauncher.game.perf.RkbSessionStats.noteLaunch(version.getVersionName(), profile.id, ram, emptyList())
+                return@runCatching
+            }
+            val added = com.movtery.zalithlauncher.game.perf.RkbPerf.apply(args, profile, ram, serverVm = isServerVm())
+            if (added.isNotEmpty()) com.movtery.zalithlauncher.game.perf.RkbPerfGuard.markPending(dir, profile.id)
+            com.movtery.zalithlauncher.game.perf.RkbSessionStats.noteLaunch(version.getVersionName(), profile.id, ram, added)
+            Logger.info(TAG, "RKB performance profile: ${profile.id}, extra JVM args: ${added.ifEmpty { listOf("none") }}")
         }
     }
 

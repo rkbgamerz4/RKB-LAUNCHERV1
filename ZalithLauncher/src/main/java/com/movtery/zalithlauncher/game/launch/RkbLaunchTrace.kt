@@ -28,6 +28,8 @@ object RkbLaunchTrace {
         versionName = version
         VerifiedHashCache.resetStats()
         startNanos = System.nanoTime()
+        // wall-clock press time, read by the game process to measure PLAY -> main menu
+        com.movtery.zalithlauncher.game.perf.RkbSessionStats.markPlayPressed()
     }
 
     /** Call right before the game process is started. */

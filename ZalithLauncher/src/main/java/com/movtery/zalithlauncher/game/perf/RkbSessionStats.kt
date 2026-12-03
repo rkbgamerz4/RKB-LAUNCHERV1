@@ -1,0 +1,268 @@
+/*
+ * RKB LAUNCHER - real, measured session statistics (runs in the game process).
+ *
+ *  - FPS: the game's own frame counter (CallbackBridge.getCurrentFps()) is sampled once per second.
+ *    Seconds with 0 FPS (loading) are ignored. "Low" is the 5th percentile of the per-second values;
+ *    a true 1% low needs per-frame timing, which the bridge does not expose.
+ *  - Startup / world-load milestones are read from Minecraft's own log text. They are PROXIES and only
+ *    the ones listed in [RkbLogMilestones] are used; anything not observed is stored empty and shown as
+ *    "not detected". Remote-server joins cannot be detected reliably from the client log, so they are NOT measured.
+ *  - The PLAY timestamp is consumed (deleted) when a session starts, so an old value can never be reused.
+ *  - State is saved every 5 s, atomically (temp file + rename), and synchronously from [stop].
+ */
+package com.movtery.zalithlauncher.game.perf
+
+import android.content.Context
+import android.os.Build
+import android.os.PowerManager
+import com.movtery.zalithlauncher.path.PathManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.lwjgl.glfw.CallbackBridge
+import java.io.File
+import java.io.RandomAccessFile
+
+enum class RkbMilestone { GameMain, SoundReady, WorldLoadStart, WorldLoadDone }
+
+/** Pure log-text matching (unit tested). */
+object RkbLogMilestones {
+    /** Minecraft's own log format, e.g. "[12:00:01] [Render thread/INFO]: ...". Proves the game JVM is running. */
+    private val MINECRAFT_LOG_LINE = Regex("^\\[\\d{2}:\\d{2}:\\d{2}] \\[")
+
+    fun isMinecraftLogLine(line: String): Boolean = MINECRAFT_LOG_LINE.containsMatchIn(line)
+
+    /**
+     * Conservative milestones:
+     *  - WorldLoadStart/Done are ONLY the integrated (singleplayer) server: its start line, and the player login line whose
+     *    address is a local channel ("[local:..."). A remote server join has no equivalent client-side line, so it is not measured.
+     */
+    fun match(line: String): RkbMilestone? = when {
+        line.contains("Setting user:") -> RkbMilestone.GameMain
+        line.contains("Sound engine started") || line.contains("OpenAL initialized") -> RkbMilestone.SoundReady
+        line.contains("Starting integrated minecraft server version") -> RkbMilestone.WorldLoadStart
+        line.contains("logged in with entity id") && line.contains("[local:") -> RkbMilestone.WorldLoadDone
+        else -> null
+    }
+
+    /** Percentile of [values] (nearest-rank); [p] in 0..100. Returns null for an empty list. */
+    fun percentile(values: List<Int>, p: Int): Int? {
+        if (values.isEmpty()) return null
+        val sorted = values.sorted()
+        val rank = Math.ceil(p / 100.0 * sorted.size).toInt().coerceIn(1, sorted.size)
+        return sorted[rank - 1]
+    }
+
+    /** A PLAY timestamp is only trusted when it is recent and not from the future. */
+    fun usablePressTime(value: Long?, now: Long): Long? =
+        value?.takeIf { it <= now + 5_000 && now - it <= 10 * 60 * 1000 }
+}
+
+object RkbSessionStats {
+    class Session(
+        val id: Long,
+        val version: String,
+        val profile: String,
+        val xmxMb: Int,
+        val extraArgs: String,
+        val toGameMainMs: Long?,
+        val toSoundReadyMs: Long?,
+        val lastWorldLoadMs: Long?,
+        val avgFps: Int?,
+        val lowFps: Int?,
+        val maxFps: Int?,
+        val fpsSeconds: Int,
+        val maxThermal: Int?
+    )
+
+    /** Mutable state of the running session; every access is synchronized on the instance. */
+    private class Live(val id: Long, val pressedAt: Long?) {
+        var gameMain: Long? = null
+        var soundReady: Long? = null
+        var worldStartAt: Long? = null
+        var lastWorldLoad: Long? = null
+        var maxThermal: Int? = null
+        val fps = ArrayList<Int>()
+    }
+
+    private val fileLock = Any()
+    @Volatile private var job: Job? = null
+    @Volatile private var live: Live? = null
+    @Volatile private var context: Context? = null
+
+    // launch info (set by the launcher before the JVM starts)
+    @Volatile private var version = ""
+    @Volatile private var profile = RkbPerfProfile.Balanced.id
+    @Volatile private var xmxMb = 0
+    @Volatile private var extraArgs = ""
+
+    private fun dir() = PathManager.DIR_FILES_PRIVATE
+    private fun statsFile() = File(dir(), "rkb_sessions.tsv")
+    private fun pressFile() = File(dir(), "rkb_launch_press.txt")
+
+    /** Called when PLAY is pressed (launcher side). */
+    fun markPlayPressed() {
+        runCatching { pressFile().writeText(System.currentTimeMillis().toString()) }
+    }
+
+    /** Reads the PLAY timestamp once and deletes it, so it can never affect a later measurement. */
+    private fun takePressTime(now: Long): Long? {
+        val raw = runCatching { pressFile().takeIf { it.exists() }?.readText()?.trim()?.toLongOrNull() }.getOrNull()
+        runCatching { pressFile().delete() }
+        return RkbLogMilestones.usablePressTime(raw, now)
+    }
+
+    /** Called with the final JVM decisions, right before the JVM is created. */
+    fun noteLaunch(versionName: String, profileId: String, xmx: Int, added: List<String>) {
+        version = versionName; profile = profileId; xmxMb = xmx; extraArgs = added.joinToString(" ")
+    }
+
+    /** Never throws: a failure here must not affect the game. */
+    fun start(appContext: Context, logFile: File) {
+        runCatching {
+            stop()
+            context = appContext.applicationContext
+            val now = System.currentTimeMillis()
+            val l = Live(now, takePressTime(now))
+            live = l
+            save(l) // an early record exists even if the game dies right away
+            job = CoroutineScope(Dispatchers.IO).launch { sampleLoop(l, logFile) }
+        }
+    }
+
+    private suspend fun sampleLoop(l: Live, logFile: File) {
+        var offset = 0L
+        var lastFpsSample = 0L
+        var lastSave = System.currentTimeMillis()
+        var minecraftSeen = false
+        val partial = StringBuilder()
+        try {
+            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                val now = System.currentTimeMillis()
+                runCatching {
+                    if (logFile.exists() && logFile.length() > offset) {
+                        RandomAccessFile(logFile, "r").use { raf ->
+                            raf.seek(offset)
+                            val buf = ByteArray((logFile.length() - offset).coerceAtMost(256 * 1024).toInt())
+                            val n = raf.read(buf)
+                            if (n > 0) {
+                                offset += n
+                                partial.append(String(buf, 0, n, Charsets.UTF_8))
+                            }
+                        }
+                        var nl = partial.indexOf("\n")
+                        while (nl >= 0) {
+                            val line = partial.substring(0, nl)
+                            partial.delete(0, nl + 1)
+                            if (!minecraftSeen && RkbLogMilestones.isMinecraftLogLine(line)) {
+                                minecraftSeen = true
+                                // The JVM accepted its options and Minecraft is logging: the profile launch worked.
+                                RkbPerfGuard.clearPending(dir())
+                            }
+                            handleLine(l, line, now)
+                            nl = partial.indexOf("\n")
+                        }
+                    }
+                }
+                if (now - lastFpsSample >= 1000) {
+                    lastFpsSample = now
+                    val f = runCatching { CallbackBridge.getCurrentFps() }.getOrDefault(0)
+                    synchronized(l) {
+                        if (f > 0) l.fps += f
+                        l.maxThermal = maxOfNullable(l.maxThermal, thermalNow())
+                    }
+                }
+                if (now - lastSave >= 5_000) {
+                    lastSave = now
+                    save(l)
+                }
+                // faster polling only while startup milestones are still pending
+                delay(if (synchronized(l) { l.soundReady } == null) 250L else 1000L)
+            }
+        } finally {
+            save(l) // runs when the job is cancelled too
+        }
+    }
+
+    private fun handleLine(l: Live, line: String, now: Long) {
+        val m = RkbLogMilestones.match(line) ?: return
+        synchronized(l) {
+            val pressed = l.pressedAt
+            when (m) {
+                RkbMilestone.GameMain -> if (l.gameMain == null && pressed != null) l.gameMain = now - pressed
+                RkbMilestone.SoundReady -> if (l.soundReady == null && pressed != null) l.soundReady = now - pressed
+                RkbMilestone.WorldLoadStart -> l.worldStartAt = now
+                RkbMilestone.WorldLoadDone -> l.worldStartAt?.let { l.lastWorldLoad = now - it; l.worldStartAt = null }
+            }
+        }
+    }
+
+    /** Saves synchronously (so the last values are on disk before the process goes away), then stops sampling. */
+    fun stop() {
+        val l = live
+        val j = job
+        job = null
+        live = null
+        if (l != null) save(l)
+        j?.cancel()
+    }
+
+    private fun maxOfNullable(a: Int?, b: Int?): Int? = when {
+        a == null -> b
+        b == null -> a
+        else -> maxOf(a, b)
+    }
+
+    private fun thermalNow(): Int? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        return runCatching {
+            (context?.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.currentThermalStatus
+        }.getOrNull()
+    }
+
+    private fun save(l: Live) {
+        val line = synchronized(l) {
+            listOf(
+                l.id, version.replace('\t', ' '), profile, xmxMb, extraArgs.replace('\t', ' '),
+                l.gameMain ?: "", l.soundReady ?: "", l.lastWorldLoad ?: "",
+                if (l.fps.isEmpty()) "" else l.fps.average().toInt(),
+                RkbLogMilestones.percentile(l.fps, 5) ?: "",
+                l.fps.maxOrNull() ?: "", l.fps.size, l.maxThermal ?: ""
+            ).joinToString("\t")
+        }
+        synchronized(fileLock) {
+            runCatching {
+                val f = statsFile()
+                val kept = (if (f.exists()) f.readLines() else emptyList()).filter { !it.startsWith("${l.id}\t") }
+                val text = (kept + line).takeLast(30).joinToString("\n") + "\n"
+                // atomic replace: a crash in the middle of the write can never leave a half-written file
+                val tmp = File(f.parentFile, f.name + ".tmp")
+                tmp.writeText(text)
+                if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            }
+        }
+    }
+
+    fun recent(): List<Session> = synchronized(fileLock) {
+        runCatching {
+            val f = statsFile()
+            if (!f.exists()) return emptyList()
+            f.readLines().mapNotNull { l ->
+                val p = l.split('\t')
+                if (p.size < 13) return@mapNotNull null
+                Session(
+                    id = p[0].toLongOrNull() ?: return@mapNotNull null,
+                    version = p[1], profile = p[2], xmxMb = p[3].toIntOrNull() ?: 0, extraArgs = p[4],
+                    toGameMainMs = p[5].toLongOrNull(), toSoundReadyMs = p[6].toLongOrNull(), lastWorldLoadMs = p[7].toLongOrNull(),
+                    avgFps = p[8].toIntOrNull(), lowFps = p[9].toIntOrNull(), maxFps = p[10].toIntOrNull(),
+                    fpsSeconds = p[11].toIntOrNull() ?: 0, maxThermal = p[12].toIntOrNull()
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun clear() { synchronized(fileLock) { runCatching { statsFile().delete() } } }
+}

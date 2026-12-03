@@ -388,6 +388,9 @@ abstract class Launcher(
         return libDir
     }
 
+    /** True when the runtime ships the "server" JVM (needed for the G1/Serial options of the RKB profiles). */
+    protected fun isServerVm(): Boolean = getJvmLibDir() == "/server"
+
     private fun getJvmLibDir(): String {
         val jvmLibDir: String
         val path = (if (RuntimesManager.isJDK8(runtimeHome)) "/jre" else "") + getJavaLibDir()

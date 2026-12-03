@@ -134,6 +134,8 @@ object AllSettings : SettingsRegistry() {
 
     /** RKB: skip re-hashing game files whose size/mtime are unchanged since their last successful verification. */
     val rkbFastVerify = boolSetting("rkbFastVerify", true)
+    /** RKB performance profile id: "balanced" (default, unchanged behaviour), "max_fps" or "low_end". */
+    val rkbPerfProfile = stringSetting("rkbPerfProfile", "balanced")
 
     /**
      * 版本自定义信息

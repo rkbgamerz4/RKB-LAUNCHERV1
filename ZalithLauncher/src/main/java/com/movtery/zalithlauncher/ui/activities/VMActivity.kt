@@ -427,6 +427,8 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
         logFile.parentFile?.mkdirs() // 换过一次日志文件路径，此处创建父目录是必要的
         if (!logFile.exists() && !logFile.createNewFile()) throw IOException("Failed to create a new log file")
         LoggerBridge.start(logFile.absolutePath)
+        // RKB: measured FPS / startup / join statistics for the performance page
+        com.movtery.zalithlauncher.game.perf.RkbSessionStats.start(applicationContext, logFile)
 
         //错误信息展示
         lifecycleScope.launch {
@@ -651,6 +653,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
 
     override fun onDestroy() {
         getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayListener)
+        com.movtery.zalithlauncher.game.perf.RkbSessionStats.stop()
         stopAllService()
         withHandler { onDestroy() }
         SdlBridge.reset()

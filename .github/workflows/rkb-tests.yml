@@ -1,0 +1,29 @@
+name: RKB Unit Tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/rkb-final-redesign]
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install SDK parts
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-37.2" "ndk;25.2.9519653" "cmake;3.22.1" || sdkmanager "platforms;android-37" "ndk;25.2.9519653"
+      # App-module tests (navigation, backgrounds, performance profiles) and the Pojav controls compatibility tests.
+      - name: Run unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew ZalithLauncher:testDebugUnitTest LayerController:testDebugUnitTest -Darch=arm64 --continue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rkb-unit-test-reports
+          path: |
+            ZalithLauncher/build/reports/tests/
+            LayerController/build/reports/tests/
