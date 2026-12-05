@@ -75,7 +75,9 @@ object RkbSessionStats {
         val lowFps: Int?,
         val maxFps: Int?,
         val fpsSeconds: Int,
-        val maxThermal: Int?
+        val maxThermal: Int?,
+        /** Per-frame timing (null when not measured). */
+        val frame: RkbFrameStats.Snapshot? = null
     )
 
     /** Mutable state of the running session; every access is synchronized on the instance. */
@@ -86,6 +88,7 @@ object RkbSessionStats {
         var lastWorldLoad: Long? = null
         var maxThermal: Int? = null
         val fps = ArrayList<Int>()
+        @Volatile var frame: RkbFrameStats.Snapshot? = null
     }
 
     private val fileLock = Any()
@@ -177,6 +180,7 @@ object RkbSessionStats {
                 }
                 if (now - lastSave >= 5_000) {
                     lastSave = now
+                    RkbFrameStats.read()?.let { l.frame = it } // sorts <= 32768 numbers, off the render thread
                     save(l)
                 }
                 // faster polling only while startup milestones are still pending
@@ -206,7 +210,10 @@ object RkbSessionStats {
         val j = job
         job = null
         live = null
-        if (l != null) save(l)
+        if (l != null) {
+            RkbFrameStats.read()?.let { l.frame = it }
+            save(l)
+        }
         j?.cancel()
     }
 
@@ -230,7 +237,10 @@ object RkbSessionStats {
                 l.gameMain ?: "", l.soundReady ?: "", l.lastWorldLoad ?: "",
                 if (l.fps.isEmpty()) "" else l.fps.average().toInt(),
                 RkbLogMilestones.percentile(l.fps, 5) ?: "",
-                l.fps.maxOrNull() ?: "", l.fps.size, l.maxThermal ?: ""
+                l.fps.maxOrNull() ?: "", l.fps.size, l.maxThermal ?: "",
+                // columns 13..22: per-frame timing (empty when not measured)
+                l.frame?.frames ?: "", l.frame?.avgFps ?: "", l.frame?.low1Fps ?: "", l.frame?.low01Fps ?: "",
+                l.frame?.p50Us ?: "", l.frame?.p99Us ?: "", l.frame?.p999Us ?: "", l.frame?.maxUs ?: "", l.frame?.hitches ?: "", l.frame?.stalls ?: ""
             ).joinToString("\t")
         }
         synchronized(fileLock) {
@@ -258,10 +268,29 @@ object RkbSessionStats {
                     version = p[1], profile = p[2], xmxMb = p[3].toIntOrNull() ?: 0, extraArgs = p[4],
                     toGameMainMs = p[5].toLongOrNull(), toSoundReadyMs = p[6].toLongOrNull(), lastWorldLoadMs = p[7].toLongOrNull(),
                     avgFps = p[8].toIntOrNull(), lowFps = p[9].toIntOrNull(), maxFps = p[10].toIntOrNull(),
-                    fpsSeconds = p[11].toIntOrNull() ?: 0, maxThermal = p[12].toIntOrNull()
+                    fpsSeconds = p[11].toIntOrNull() ?: 0, maxThermal = p[12].toIntOrNull(),
+                    frame = parseFrame(p)
                 )
             }
         }.getOrDefault(emptyList())
+    }
+
+    /** Columns 13..22 (older files simply do not have them). */
+    private fun parseFrame(p: List<String>): RkbFrameStats.Snapshot? {
+        if (p.size < 23) return null
+        val frames = p[13].toLongOrNull() ?: return null
+        return RkbFrameStats.Snapshot(
+            frames = frames,
+            avgFps = p[14].toIntOrNull() ?: return null,
+            low1Fps = p[15].toIntOrNull() ?: return null,
+            low01Fps = p[16].toIntOrNull() ?: return null,
+            p50Us = p[17].toLongOrNull() ?: return null,
+            p99Us = p[18].toLongOrNull() ?: return null,
+            p999Us = p[19].toLongOrNull() ?: return null,
+            maxUs = p[20].toLongOrNull() ?: return null,
+            hitches = p[21].toLongOrNull() ?: return null,
+            stalls = p[22].toLongOrNull() ?: return null
+        )
     }
 
     fun clear() { synchronized(fileLock) { runCatching { statsFile().delete() } } }

@@ -20,6 +20,15 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew ZalithLauncher:testDebugUnitTest LayerController:testDebugUnitTest -Darch=arm64 --continue
+      # Native frame-time recorder: plain, ASan+UBSan and TSan builds
+      - name: Native frame-stats tests
+        run: |
+          cd ZalithLauncher/src/test/native
+          J=../../main/jni
+          for f in "" "-fsanitize=address,undefined" "-fsanitize=thread"; do
+            gcc -std=c11 -Wall -Wextra -O1 -g $f -pthread -I$J rkb_frame_stats_test.c $J/rkb_frame_stats.c -o fs_test
+            ./fs_test
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

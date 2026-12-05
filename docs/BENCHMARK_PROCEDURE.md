@@ -1,0 +1,41 @@
+# Reproducible benchmark procedure
+
+Goal: compare two settings fairly on the SAME device. The launcher records everything automatically
+(Settings > Launcher > Performance > "Measured game sessions").
+
+## Fixed conditions (write them down)
+- Device model, Android version, battery level (use the same, ideally plugged in or the same %), screen brightness, no other apps running, same room temperature.
+- Minecraft version, loader, mods, resource packs, renderer, resolution ratio, RAM setting, in-game video settings (render distance, graphics, **Max Framerate = Unlimited**), same world and seed.
+- Change exactly ONE thing between A and B.
+
+## One run (about 3 minutes)
+1. Cool phone: wait 5 minutes after the previous run. Start the game from the launcher.
+2. Load the same world at the same spawn point. Wait 20 s for chunks to finish loading (not measured).
+3. **Static phase (30 s):** stand still, look at the same landmark (GPU-bound baseline).
+4. **Movement phase (60 s):** hold forward in a straight line over unexplored terrain in the same direction (chunk generation/meshing stress). Use the same world and start position every time.
+5. Optional **long phase (10 min)** for thermal behaviour: keep moving or stand in a busy area.
+6. Quit to the title screen and close the game. Open the Performance card and note the newest session.
+
+## What to record per run
+Average FPS, **1% low**, **0.1% low**, median and worst frame time, hitches over 50 ms, stalls over 1 s, peak thermal status,
+PLAY-to-start times, profile name and heap size. (Fields come from the session card.)
+
+## Decision rule
+- Do at least 3 runs per setting; compare the **medians**.
+- The change is an improvement only if the median beats the other setting by MORE than the run-to-run spread (max minus min of the repeats).
+- Prefer 1% low and hitch count over average FPS: they describe smoothness; the average can hide stutter.
+- A swap rate above the panel's refresh rate is not visible; do not chase it at the cost of 1% lows or heat.
+
+## Result table (copy this)
+| Setting | Run | Avg FPS | 1% low | 0.1% low | Worst ms | Hitches >50 ms | Peak thermal |
+|---|---|---|---|---|---|---|---|
+| A: baseline | 1 | | | | | | |
+| A: baseline | 2 | | | | | | |
+| A: baseline | 3 | | | | | | |
+| B: change | 1 | | | | | | |
+| B: change | 2 | | | | | | |
+| B: change | 3 | | | | | | |
+
+## Tests of the measuring code itself
+`gcc -std=c11 -Wall -Wextra -O2 -pthread -I ZalithLauncher/src/main/jni ZalithLauncher/src/test/native/rkb_frame_stats_test.c ZalithLauncher/src/main/jni/rkb_frame_stats.c -o fs_test && ./fs_test`
+(also run in CI by `rkb-tests.yml`).

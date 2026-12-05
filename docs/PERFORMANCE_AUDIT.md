@@ -1,0 +1,42 @@
+# RKB performance audit (static, source-based)
+
+Method: read-only inspection of the source (renderer selection, swap/vsync handling, environment variables, thread handling,
+JVM arguments, the profile code added earlier). **No device measurements exist yet**, so every impact below is a hypothesis to be
+tested with `docs/BENCHMARK_PROCEDURE.md`. Nothing here claims a speed-up.
+
+## Pipeline map
+Minecraft (HotSpot JVM) -> LWJGL/GLFW bridge -> GL layer chosen in Settings > Renderer: GL4ES, NG-GL4ES (GL to GLES), Kopper/Zink (GL to Vulkan),
+Panfrost, Freedreno, VirGL -> EGL surface -> Android compositor -> display.
+Chunk loading and meshing, resource loading and the render-thread CPU work all happen inside the JVM (Minecraft's own threads).
+The launcher controls: JVM arguments, native environment variables, renderer choice, resolution ratio, refresh-rate request, sustained mode.
+
+## Findings
+| # | Area | Finding (evidence) | Why it matters | Status |
+|---|---|---|---|---|
+| 1 | Measurement | The only FPS signal is a once-per-second swap counter that uses `time(NULL)` (`egl_bridge.c` `calculateFPS`). No frame-time data. | Averages hide stutter; 1% lows, hitches and frame pacing were invisible, so GC pauses, shader compiles and thermal drops could not be told apart. | **Implemented**: native per-frame recorder (see below) |
+| 2 | What "FPS" means | The counter counts buffer swaps. Swap interval is forced to 0 unless "VSync in Zink" is on (`egl_bridge.c`, `swap_interval_no_egl.c`). VMActivity asks for the display's highest refresh-rate mode. | A swap rate above the panel's refresh rate is rendered but not displayed (wasted GPU, heat, battery). The 150-400 FPS targets are swap rates; visible smoothness is bounded by the panel and by 1% lows. | Documented; targets must be judged with 1% lows |
+| 3 | Renderer | Six renderers, no per-device recommendation (`game/renderer/renderers/*`, `renderer` setting defaults to empty). The GL translation layer runs on the render thread and is usually the biggest CPU/GPU lever. | Likely the largest single factor on most phones. | Candidate: A/B per device. Not auto-switched (compatibility risk) |
+| 4 | GPU fill rate | `resolutionRatio` (default 100%) exists. | Strong lever when GPU-bound (check: FPS rises when the ratio drops). | Candidate: measure; not forced (you asked not to force low settings) |
+| 5 | Big-core pinning | `bigcore_set_affinity()` is compiled into libpojavexec but **never called** (dead code). It would pin ONE thread to the single fastest core. | Pinning to one core can starve other threads and fight the Android scheduler. | Not enabled. Only worth testing if frame stats show the render thread migrating |
+| 6 | Thermal/clock stability | `sustainedPerformance` exists, default off (`VMActivity`). Peak thermal status is already recorded in sessions. | Sustained mode lowers peak clocks to stay steady: may help 1% lows over long sessions, may lower peak FPS. | Candidate: A/B over 10+ min |
+| 7 | JVM | Only `-Xms=-Xmx`, `-XX:ActiveProcessorCount=<all cores>` plus LWJGL/awt flags (`Launcher.kt`). No GC flag, so ergonomics choose the collector. ActiveProcessorCount counts little cores too, so GC/JIT thread counts are sized for all cores. | GC pauses show up as hitches. Unproven which collector helps on which device. | Profiles exist (opt-in); judge them by hitches and 1% lows now that those are measured |
+| 8 | Profiles (previous work) | Profiles change only heap start and collector. JVM flags rarely dominate FPS; their effect is mainly on hitches. | Expect small FPS change, possible hitch change. | Keep opt-in; validate with new frame stats |
+| 9 | Chunk loading / meshing | Minecraft worker threads inside the JVM; the launcher cannot change them. Faster alternatives are mods (Sodium-family, C2ME, ModernFix...), and their GL4ES/Zink compatibility is unverified. | Often large on CPU-bound phones. | Recommendation only; never auto-installed |
+| 10 | Game settings | Render/simulation distance, entity distance and "Max Framerate" live in the user's `options.txt` (`MCOptions`). Vanilla caps FPS below "Unlimited" in the Max Framerate option (verify in your game version). | A 120 FPS cap would make 250-400 FPS impossible regardless of the launcher. | Documented; options.txt is never rewritten |
+| 11 | Startup | Launcher-side stages are traced (`RkbLaunchTrace`); in-game resource reload is Minecraft's. Dynamic CDS archives are unsafe here (no clean JVM exit). | - | Measured, not changed |
+
+## Implemented in this step
+- `jni/rkb_frame_stats.c/.h`: lock-free ring of the last 32,768 frame intervals, one `clock_gettime` per swap, hooked into `calculateFPS()`.
+  Reports average FPS, **1% low** (FPS at the 99th-percentile frame time), **0.1% low**, median, worst frame, hitches over 50 ms and stalls over 1 s.
+  Gaps over 1 s (loading screens) are excluded from the distribution so they cannot hide or fake results.
+- `RkbFrameStats` (Kotlin) reads it every 5 s and when the game screen closes; it is stored with the session and shown in the existing Performance card ("not measured" when unavailable).
+- Tests (host): 8 native test functions (percentile maths, ring wrap, stall exclusion, reset, minimum-frames rule, hitches, a writer/reader thread test); run with plain, ASan+UBSan and TSan builds.
+  Measured cost of `rkb_fs_tick()` on this x86 host: ~25 ns per call. That is a host number, not a phone number.
+
+## Not done, on purpose
+- No renderer, JVM-flag or setting changes: there is no baseline yet, and the rule is to change only what a measurement supports.
+- No claim about the 400 / 250-300 / 150-200 FPS targets. They are hypotheses; the procedure decides pass or fail per device.
+
+## Suggested experiment order (one variable at a time)
+1. Baseline on Balanced with the default renderer. 2. Renderer A/B. 3. Resolution ratio 100 / 75 / 50. 4. Sustained mode on/off.
+5. Profiles (hitches/1% lows). 6. Mods (Sodium-family) on one version. Keep only changes that beat the run-to-run spread.

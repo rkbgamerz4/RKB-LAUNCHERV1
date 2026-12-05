@@ -81,6 +81,8 @@ fun RkbPerformanceCard(modifier: Modifier = Modifier) {
 
 private fun fmtMs(ms: Long?): String = if (ms == null) "not detected" else String.format(java.util.Locale.US, "%.1f s", ms / 1000.0)
 
+private fun fmtFrameMs(us: Long): String = String.format(java.util.Locale.US, "%.1f ms", us / 1000.0)
+
 private fun thermalName(s: Int?): String = when (s) {
     null -> "n/a"
     0 -> "none"
@@ -144,14 +146,19 @@ private fun RkbProfileSection() {
                     "\nLast singleplayer world load: " + fmtMs(s.lastWorldLoadMs) +
                     "\nFPS avg " + (s.avgFps?.toString() ?: "n/a") + ", low " + (s.lowFps?.toString() ?: "n/a") +
                     ", max " + (s.maxFps?.toString() ?: "n/a") + " over " + s.fpsSeconds + " s" +
-                    "  |  peak thermal: " + thermalName(s.maxThermal),
+                    "  |  peak thermal: " + thermalName(s.maxThermal) +
+                    (s.frame?.let { f ->
+                        "\nFrame pacing (" + f.frames + " frames): 1% low " + f.low1Fps + ", 0.1% low " + f.low01Fps +
+                            ", median " + fmtFrameMs(f.p50Us) + ", worst " + fmtFrameMs(f.maxUs) +
+                            ", hitches over 50 ms: " + f.hitches + ", stalls over 1 s: " + f.stalls
+                    } ?: "\nFrame pacing: not measured"),
                 style = MaterialTheme.typography.bodySmall
             )
         }
         Text(
             "Milestones are read from Minecraft's log text and can be missing on some versions. " +
                 "Joining a remote server is not measured (the log has no reliable marker for it). " +
-                "\"Low\" is the 5th percentile of per-second FPS, not a true 1% low.",
+                "The first \"low\" is the 5th percentile of per-second FPS; the frame-pacing line is measured per frame (1% low = FPS at the 99th-percentile frame time).",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

@@ -48,6 +48,8 @@ struct PotatoBridge potatoBridge;
 // MC 最近一次请求的交换间隔；-1 表示尚未请求
 static int lastSwapInterval = -1;
 
+#include "rkb_frame_stats.h"
+
 void* loadTurnipVulkan(const char* driver_path, const char* native_dir, const char* cache_dir);
 void calculateFPS();
 
@@ -312,6 +314,7 @@ static int fps = 0;
 static time_t lastTime = 0;
 
 void calculateFPS() {
+    rkb_fs_tick(); /* RKB: per-frame timing for 1% lows (one clock_gettime, no locks) */
     frameCount++;
     time_t currentTime = time(NULL);
 
