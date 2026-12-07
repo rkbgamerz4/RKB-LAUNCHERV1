@@ -70,7 +70,7 @@ object RkbBackgrounds {
     private val VIDEO_OR_ANIMATED = setOf("mp4", "webm", "mkv", "3gp", "mov", "gif")
 
     val builtins = listOf(
-        Builtin(DEFAULT_ID, "RKB", "default.jpg", 0.15f, -0.2f),
+        Builtin(DEFAULT_ID, "Default", "default.jpg", 0.15f, -0.2f),
         Builtin("scene", "Overworld", "scene.jpg", 0f, 0.35f),
         Builtin("lake", "Lake", "lake.jpg", 0f, 0.1f),
         Builtin("bee", "Bee", "bee.jpg", 0f, -0.45f),

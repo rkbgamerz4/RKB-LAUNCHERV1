@@ -39,3 +39,21 @@ PLAY-to-start times, profile name and heap size. (Fields come from the session c
 ## Tests of the measuring code itself
 `gcc -std=c11 -Wall -Wextra -O2 -pthread -I ZalithLauncher/src/main/jni ZalithLauncher/src/test/native/rkb_frame_stats_test.c ZalithLauncher/src/main/jni/rkb_frame_stats.c -o fs_test && ./fs_test`
 (also run in CI by `rkb-tests.yml`).
+
+## Comparing ORBIT with another launcher (for example MJ Launcher)
+Only claim a result you measured the same way for both launchers.
+
+Make equal: same phone (same battery %, brightness, temperature, no other apps), same Minecraft version and loader, no extra mods,
+same world and spawn, same video settings (render distance, graphics, Max Framerate = Unlimited), same renderer family where the
+launchers offer it, same RAM setting, same test duration. Change nothing else between launchers. Do at least 3 runs each.
+
+| Metric | How to measure it identically in both launchers | Needs a PC? |
+|---|---|---|
+| Launch time | Screen-record the tap on Play until the Minecraft main menu appears; read the time from the video. | No |
+| Average FPS | Minecraft's own F3 FPS read at the same moments (or an external overlay that works on both). | No |
+| Memory use | Android's per-app memory view during the same phase (or `dumpsys meminfo`). | Optional |
+| Battery | Battery % lost over a fixed 15-minute run from the same starting %, screen brightness fixed. | No |
+| 1% low / 0.1% low / frame-time stability | ORBIT reports them itself. Another launcher exposes nothing comparable, so a fair comparison needs an external tool that watches both the same way (for example SurfaceFlinger frame latency or Perfetto captured over `adb`). | Yes |
+
+Without the external tool, compare only launch time, F3 average FPS, memory and battery, and say so. Do not compare ORBIT's own
+1% low with a number from another tool: the methods differ.
