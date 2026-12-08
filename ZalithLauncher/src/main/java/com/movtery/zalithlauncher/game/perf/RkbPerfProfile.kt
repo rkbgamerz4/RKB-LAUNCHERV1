@@ -19,18 +19,32 @@ import android.os.Build
 import android.os.PowerManager
 import java.io.File
 
-enum class RkbPerfProfile(val id: String, val label: String, val summary: String) {
+enum class RkbPerfProfile(
+    val id: String,
+    val label: String,
+    val summary: String,
+    /** Aspirational only. Never a promise: real numbers come from the measured sessions. */
+    val target: String,
+    /** Advice for Minecraft's own video settings. The launcher NEVER changes these. */
+    val suggestions: List<String>
+) {
     MaxFps(
-        "max_fps", "Maximum FPS",
-        "Fixed-size heap (like Balanced) with the G1 collector and a 50 ms pause target, to reduce stutter from garbage collection. Best on 6 GB+ RAM and 8+ cores."
+        "max_fps", "Ultra quality",
+        "Fixed-size heap (like Balanced) with the G1 collector and a 50 ms pause target: smoother frame times while you keep high visual settings. Best on 6 GB+ RAM and 8+ cores.",
+        "Aspirational target: about 150-200 FPS (not guaranteed).",
+        listOf("Keep your own visual settings.", "Use the renderer suggested below and check the 1% low, not only the average.")
     ),
     Balanced(
         "balanced", "Balanced",
-        "The launcher's normal settings. No extra Java options."
+        "The launcher's normal settings. No extra Java options.",
+        "Aspirational target: about 250-300 FPS (not guaranteed).",
+        listOf("Render distance around 10-12 chunks, simulation distance 8-10.", "Leave graphics on Fancy unless the 1% low is poor.")
     ),
     LowEnd(
-        "low_end", "Low-end device",
-        "Smaller starting heap and the Serial collector: lower memory use and fewer background GC threads competing with the game. Best on 4 GB RAM or fewer than 8 cores."
+        "low_end", "Low-end / Extreme performance",
+        "Smaller starting heap and the Serial collector: lower memory use and fewer background GC threads competing with the game. Best on 4 GB RAM or fewer than 8 cores.",
+        "Aspirational target: about 400 FPS (not guaranteed).",
+        listOf("Render distance 6-8 chunks, simulation distance 5.", "Graphics Fast, smooth lighting off, entity shadows off, fewer particles.")
     );
 
     companion object {

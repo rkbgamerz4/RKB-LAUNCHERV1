@@ -57,3 +57,7 @@ launchers offer it, same RAM setting, same test duration. Change nothing else be
 
 Without the external tool, compare only launch time, F3 average FPS, memory and battery, and say so. Do not compare ORBIT's own
 1% low with a number from another tool: the methods differ.
+
+## Measuring the startup change (account check overlapped with mod scan and verification)
+Compare "PLAY to Minecraft start" in the session card on the same instance, 3 runs before and 3 runs after, with a launch that actually performs an account check
+(first launch after the saved session expired, or after an account refresh). A launch where no check is needed is expected to be unchanged.

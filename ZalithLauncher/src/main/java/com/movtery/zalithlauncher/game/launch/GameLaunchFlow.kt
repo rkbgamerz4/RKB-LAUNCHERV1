@@ -20,6 +20,7 @@ package com.movtery.zalithlauncher.game.launch
 
 import android.content.Context
 import com.movtery.zalithlauncher.R
+import com.movtery.zalithlauncher.coroutine.OverlappedStep
 import com.movtery.zalithlauncher.coroutine.Task
 import com.movtery.zalithlauncher.coroutine.TaskFlowExecutor
 import com.movtery.zalithlauncher.coroutine.TitledTask
@@ -74,6 +75,14 @@ private class LaunchCheckFailed(
  */
 class GameLaunchFlow(scope: CoroutineScope) {
     private val taskExecutor = TaskFlowExecutor(scope)
+
+    /** Account check that runs in the background while mods are scanned and game files verified (see OverlappedStep). */
+    @Volatile private var accountStep: OverlappedStep? = null
+
+    private fun releaseAccountStep() {
+        accountStep?.cancel()
+        accountStep = null
+    }
     val tasksFlow: StateFlow<List<TitledTask>> = taskExecutor.tasksFlow
 
     /**
@@ -116,8 +125,12 @@ class GameLaunchFlow(scope: CoroutineScope) {
                     )
                 )
             },
-            onComplete = onComplete,
+            onComplete = {
+                releaseAccountStep()
+                onComplete()
+            },
             onError = { th ->
+                releaseAccountStep()
                 when (th) {
                     is LaunchReloginRequired -> onReloginRequired(th.account)
                     is LaunchCheckFailed -> onRefreshFailed(th.account, th.cause ?: th)
@@ -131,6 +144,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
      * 取消当前的启动流程
      */
     fun cancel() {
+        releaseAccountStep()
         taskExecutor.cancel()
     }
 
@@ -150,29 +164,31 @@ class GameLaunchFlow(scope: CoroutineScope) {
         }
 
         return buildPhase {
-            if (hasNetwork && !skipAccountRefresh && AccountsManager.isLaunchCheckNeeded(account)) {
-                //账号管理页正在刷新该账号时，直接使用现有凭据启动
-                addTask(
-                    icon = R.drawable.ic_login,
-                    title = androidText(R.string.account_logging_in, account.username),
-                    dispatcher = Dispatchers.IO
-                ) { task ->
-                    try {
-                        if (account.isMicrosoftAccount()) {
-                            checkMicrosoftAccount(task, account)
-                        } else {
-                            checkOtherAccount(task, context, account)
+            // The account check (network) does not depend on, and is not needed by, the mod scan and the file
+            // verification (disk). Start it right away and only wait for it just before the game is launched.
+            val accountStep = if (hasNetwork && !skipAccountRefresh && AccountsManager.isLaunchCheckNeeded(account)) {
+                OverlappedStep(Dispatchers.IO).also { step ->
+                    //invisible progress holder: the visible "logging in" entry waits for the result below
+                    val progressHolder = Task.runTask(dispatcher = Dispatchers.IO, task = { })
+                    step.start {
+                        try {
+                            if (account.isMicrosoftAccount()) {
+                                checkMicrosoftAccount(progressHolder, account)
+                            } else {
+                                checkOtherAccount(progressHolder, context, account)
+                            }
+                            AccountsManager.markSessionValidated(account)
+                            AccountsManager.suspendSaveAccount(account)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            if (e.isReloginRequired()) throw LaunchReloginRequired(account)
+                            throw LaunchCheckFailed(account, e)
                         }
-                        AccountsManager.markSessionValidated(account)
-                        AccountsManager.suspendSaveAccount(account)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        if (e.isReloginRequired()) throw LaunchReloginRequired(account)
-                        throw LaunchCheckFailed(account, e)
                     }
+                    this@GameLaunchFlow.accountStep = step
                 }
-            }
+            } else null
 
             //扫描模组列表，开启对应功能
             addTask(
@@ -180,6 +196,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
                 title = androidText(R.string.launch_check_mods),
                 dispatcher = Dispatchers.IO
             ) { task ->
+                accountStep?.throwIfFailed() //login already failed: stop before doing more work
                 val patchedManifest = checkMods(version)
                 val manifest = patchedManifest ?: VersionInfoParser(version).setInheriting().build()
                 val manifestString = GSON.toJson(manifest)
@@ -195,6 +212,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
                     libDownloader.schedule(task)
                     libDownloader.download(task)
                 }
+                accountStep?.throwIfFailed() //do not start the (possibly large) verification of a launch that cannot continue
             }
 
             if (!version.skipGameIntegrityCheck()) {
@@ -208,6 +226,17 @@ class GameLaunchFlow(scope: CoroutineScope) {
                         submitError = submitError
                     )
                 )
+            }
+
+            //等待账号校验完成（通常在校验文件期间已经完成）
+            accountStep?.let { step ->
+                addTask(
+                    icon = R.drawable.ic_login,
+                    title = androidText(R.string.account_logging_in, account.username),
+                    dispatcher = Dispatchers.IO
+                ) { _ ->
+                    step.await()
+                }
             }
 
             //启动游戏

@@ -6,8 +6,8 @@ Nothing here is claimed to be faster until you measure it on your own device.
 | Profile | Extra Java options | Notes |
 |---|---|---|
 | Balanced (default) | none | Exactly the launcher's previous behaviour. |
-| Maximum FPS | `-XX:+UseG1GC -XX:MaxGCPauseMillis=50` | Heap start stays equal to the max (no heap-resize pauses). |
-| Low-end device | `-Xms = max(512 MB, half of Xmx)` (only if Xmx >= 1 GB), `-XX:+UseSerialGC` | Less memory committed up front, fewer GC threads. |
+| Ultra quality (id `max_fps`) | `-XX:+UseG1GC -XX:MaxGCPauseMillis=50` | Heap start stays equal to the max (no heap-resize pauses). |
+| Low-end / Extreme performance (id `low_end`) | `-Xms = max(512 MB, half of Xmx)` (only if Xmx >= 1 GB), `-XX:+UseSerialGC` | Less memory committed up front, fewer GC threads. |
 
 Safety rules (enforced in code and unit-tested):
 - `-Xmx` (the RAM setting) is never changed.

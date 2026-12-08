@@ -3,6 +3,9 @@
  */
 package com.movtery.zalithlauncher.ui.screens.content.settings
 
+import com.movtery.zalithlauncher.game.renderer.Renderers
+import com.movtery.zalithlauncher.game.perf.RkbRendererAdvisor
+import com.movtery.zalithlauncher.game.perf.RkbDeviceProbe
 import com.movtery.zalithlauncher.game.perf.RkbSessionStats
 import com.movtery.zalithlauncher.game.perf.RkbPerfProfile
 import com.movtery.zalithlauncher.game.perf.RkbPerf
@@ -103,9 +106,15 @@ private fun RkbProfileSection() {
     val sessions = remember(refresh) { RkbSessionStats.recent().takeLast(5).reversed() }
 
     Text("Performance profile", style = MaterialTheme.typography.titleSmall)
+    val refreshHz = remember { RkbDeviceProbe.refreshRateHz(context) }
+    val advice = remember(device) {
+        val names = runCatching { Renderers.getRenderers().map { it.getRendererName() } }.getOrDefault(emptyList())
+        RkbRendererAdvisor.advise(RkbDeviceProbe.gpuGuess(), RkbDeviceProbe.vulkanMinor(context), names)
+    }
     Text(
         "${device.cores} cores, ${device.totalRamMb} MB RAM" + (device.soc?.let { ", $it" } ?: "") +
-            ", Android API ${device.apiLevel}, ${device.abi}. Suggested for this device: ${recommended.label}.",
+            ", Android API ${device.apiLevel}, ${device.abi}" + (refreshHz?.let { ", display ${it.toInt()} Hz" } ?: "") +
+            ". Suggested profile for this device: ${recommended.label}.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
@@ -122,6 +131,21 @@ private fun RkbProfileSection() {
         }
     }
     Text(selected.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(selected.target, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        "Suggested Minecraft video settings (the launcher never changes them): " + selected.suggestions.joinToString(" "),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Text("Renderer suggestion", style = MaterialTheme.typography.titleSmall)
+    Text(
+        (advice.tryFirst?.let { "Test first: $it" + if (advice.alsoTry.isEmpty()) "" else ". Then: " + advice.alsoTry.joinToString(", ") }
+            ?: "No suitable renderer found in this build.") +
+            (runCatching { " Current: ${Renderers.getCurrentRenderer().getRendererName()}." }.getOrDefault("")) +
+            "\n" + advice.notes.joinToString(" "),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
     Text(
         "Applies to the next game start. These are standard Java options, but they are not guaranteed to be faster " +
             "on every device: compare the measured sessions below and switch back to Balanced if a profile does not help. " +
@@ -151,7 +175,10 @@ private fun RkbProfileSection() {
                         "\nFrame pacing (" + f.frames + " frames): 1% low " + f.low1Fps + ", 0.1% low " + f.low01Fps +
                             ", median " + fmtFrameMs(f.p50Us) + ", worst " + fmtFrameMs(f.maxUs) +
                             ", hitches over 50 ms: " + f.hitches + ", stalls over 1 s: " + f.stalls
-                    } ?: "\nFrame pacing: not measured"),
+                    } ?: "\nFrame pacing: not measured") +
+                    "\nProcess: CPU " + (s.cpuCores?.let { String.format(java.util.Locale.US, "%.1f cores busy of %d", it, device.cores) } ?: "not measured") +
+                    ", peak memory " + (s.peakRssMb?.let { "$it MB" } ?: "not measured") +
+                    (s.refreshHz?.let { ", display ${it.toInt()} Hz" } ?: ""),
                 style = MaterialTheme.typography.bodySmall
             )
         }

@@ -77,11 +77,20 @@ object RkbSessionStats {
         val fpsSeconds: Int,
         val maxThermal: Int?,
         /** Per-frame timing (null when not measured). */
-        val frame: RkbFrameStats.Snapshot? = null
+        val frame: RkbFrameStats.Snapshot? = null,
+        /** Average number of CPU cores kept busy by the game process (null when not measured). */
+        val cpuCores: Double? = null,
+        /** Peak resident memory of the game process in MB (null when not measured). */
+        val peakRssMb: Long? = null,
+        /** Display refresh rate during the session (null when unknown). */
+        val refreshHz: Float? = null
     )
 
     /** Mutable state of the running session; every access is synchronized on the instance. */
-    private class Live(val id: Long, val pressedAt: Long?) {
+    private class Live(val id: Long, val pressedAt: Long?, val refreshHz: Float?) {
+        var cpuSum = 0.0
+        var cpuSamples = 0
+        var peakRssKb = 0L
         var gameMain: Long? = null
         var soundReady: Long? = null
         var worldStartAt: Long? = null
@@ -129,7 +138,7 @@ object RkbSessionStats {
             stop()
             context = appContext.applicationContext
             val now = System.currentTimeMillis()
-            val l = Live(now, takePressTime(now))
+            val l = Live(now, takePressTime(now), RkbDeviceProbe.refreshRateHz(appContext))
             live = l
             save(l) // an early record exists even if the game dies right away
             job = CoroutineScope(Dispatchers.IO).launch { sampleLoop(l, logFile) }
@@ -142,6 +151,7 @@ object RkbSessionStats {
         var lastSave = System.currentTimeMillis()
         var minecraftSeen = false
         val partial = StringBuilder()
+        val sampler = RkbProcSampler()
         try {
             while (kotlinx.coroutines.currentCoroutineContext().isActive) {
                 val now = System.currentTimeMillis()
@@ -173,9 +183,12 @@ object RkbSessionStats {
                 if (now - lastFpsSample >= 1000) {
                     lastFpsSample = now
                     val f = runCatching { CallbackBridge.getCurrentFps() }.getOrDefault(0)
+                    val proc = sampler.sample(now)
                     synchronized(l) {
                         if (f > 0) l.fps += f
                         l.maxThermal = maxOfNullable(l.maxThermal, thermalNow())
+                        proc.coresBusy?.let { l.cpuSum += it; l.cpuSamples++ }
+                        proc.rssKb?.let { if (it > l.peakRssKb) l.peakRssKb = it }
                     }
                 }
                 if (now - lastSave >= 5_000) {
@@ -240,7 +253,11 @@ object RkbSessionStats {
                 l.fps.maxOrNull() ?: "", l.fps.size, l.maxThermal ?: "",
                 // columns 13..22: per-frame timing (empty when not measured)
                 l.frame?.frames ?: "", l.frame?.avgFps ?: "", l.frame?.low1Fps ?: "", l.frame?.low01Fps ?: "",
-                l.frame?.p50Us ?: "", l.frame?.p99Us ?: "", l.frame?.p999Us ?: "", l.frame?.maxUs ?: "", l.frame?.hitches ?: "", l.frame?.stalls ?: ""
+                l.frame?.p50Us ?: "", l.frame?.p99Us ?: "", l.frame?.p999Us ?: "", l.frame?.maxUs ?: "", l.frame?.hitches ?: "", l.frame?.stalls ?: "",
+                // columns 23..25: CPU cores busy x100, peak RSS MB, refresh rate x10 (empty when not measured)
+                if (l.cpuSamples == 0) "" else Math.round(l.cpuSum / l.cpuSamples * 100),
+                if (l.peakRssKb == 0L) "" else l.peakRssKb / 1024,
+                l.refreshHz?.let { Math.round(it * 10) } ?: ""
             ).joinToString("\t")
         }
         synchronized(fileLock) {
@@ -269,7 +286,10 @@ object RkbSessionStats {
                     toGameMainMs = p[5].toLongOrNull(), toSoundReadyMs = p[6].toLongOrNull(), lastWorldLoadMs = p[7].toLongOrNull(),
                     avgFps = p[8].toIntOrNull(), lowFps = p[9].toIntOrNull(), maxFps = p[10].toIntOrNull(),
                     fpsSeconds = p[11].toIntOrNull() ?: 0, maxThermal = p[12].toIntOrNull(),
-                    frame = parseFrame(p)
+                    frame = parseFrame(p),
+                    cpuCores = p.getOrNull(23)?.toLongOrNull()?.let { it / 100.0 },
+                    peakRssMb = p.getOrNull(24)?.toLongOrNull(),
+                    refreshHz = p.getOrNull(25)?.toLongOrNull()?.let { it / 10f }
                 )
             }
         }.getOrDefault(emptyList())

@@ -23,6 +23,7 @@ The launcher controls: JVM arguments, native environment variables, renderer cho
 | 8 | Profiles (previous work) | Profiles change only heap start and collector. JVM flags rarely dominate FPS; their effect is mainly on hitches. | Expect small FPS change, possible hitch change. | Keep opt-in; validate with new frame stats |
 | 9 | Chunk loading / meshing | Minecraft worker threads inside the JVM; the launcher cannot change them. Faster alternatives are mods (Sodium-family, C2ME, ModernFix...), and their GL4ES/Zink compatibility is unverified. | Often large on CPU-bound phones. | Recommendation only; never auto-installed |
 | 10 | Game settings | Render/simulation distance, entity distance and "Max Framerate" live in the user's `options.txt` (`MCOptions`). Vanilla caps FPS below "Unlimited" in the Max Framerate option (verify in your game version). | A 120 FPS cap would make 250-400 FPS impossible regardless of the launcher. | Documented; options.txt is never rewritten |
+| 12 | Startup pipeline | `TaskFlowExecutor` runs the tasks of a phase strictly one after another (`for (task in phase.tasks)`), and `GameLaunchFlow` put the network account check first, then the mod scan, then file verification, then launch. The account check does not feed the mod scan or the verification. | The waiting times were simply added together. | **Implemented**: the account check now runs in the background while mods are scanned and files verified; the launch step waits for it (`coroutine/OverlappedStep.kt`) |
 | 11 | Startup | Launcher-side stages are traced (`RkbLaunchTrace`); in-game resource reload is Minecraft's. Dynamic CDS archives are unsafe here (no clean JVM exit). | - | Measured, not changed |
 
 ## Implemented in this step
@@ -40,3 +41,14 @@ The launcher controls: JVM arguments, native environment variables, renderer cho
 ## Suggested experiment order (one variable at a time)
 1. Baseline on Balanced with the default renderer. 2. Renderer A/B. 3. Resolution ratio 100 / 75 / 50. 4. Sustained mode on/off.
 5. Profiles (hitches/1% lows). 6. Mods (Sodium-family) on one version. Keep only changes that beat the run-to-run spread.
+
+## Update: second round
+- **Startup (finding 12)**: account check overlapped with mod scan and file verification. Expected saving per launch: the shorter of "account check" and "mod scan + verification"
+  (nothing when the saved session is still valid and no check is needed). It is unmeasured on a device: compare PLAY-to-start times before/after with the session card.
+  Failure behaviour is preserved: the original exception object is rethrown before launch, and later steps stop early if the login has already failed.
+  One visible difference: the "Logging in" entry in the task list now appears just before the launch step instead of first.
+- **Measurements added per session**: CPU cores kept busy, peak memory of the game process, display refresh rate (next to the per-frame numbers).
+- **Device advisor**: GPU family from the SoC (certain for Qualcomm, "likely" for others), Vulkan version, display refresh rate, and a renderer TEST ORDER built from renderers that exist in this build.
+  It is a starting list to benchmark, never applied automatically; Zink is only suggested with Vulkan 1.2+ (the launcher's own threshold).
+- **Profiles** renamed to match the plan: Low-end / Extreme performance, Balanced, Ultra quality (stored ids unchanged). Targets are labelled aspirational. Suggested Minecraft video settings are advice only.
+- **Checked and found NOT to be a bottleneck**: the in-game FPS poll (once per second), the log pipe (the listener is attached only while the log window is open).
