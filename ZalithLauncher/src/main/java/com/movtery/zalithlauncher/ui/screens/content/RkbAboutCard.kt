@@ -47,10 +47,10 @@ fun RkbAboutCard(modifier: Modifier = Modifier) {
     val brand: @Composable (Modifier) -> Unit = { mod ->
         RkbGlassCard(mod) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.rkb_logo), "ORBIT Launcher", Modifier.height(52.dp))
+                Image(painterResource(R.drawable.rkb_logo), "ARVEX Launcher", Modifier.height(52.dp))
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("ORBIT Launcher", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                    Text("ARVEX Launcher", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                     Text("Play \u2022 Explore \u2022 Enjoy", style = MaterialTheme.typography.labelLarge, color = scheme.primary)
                 }
             }
@@ -65,7 +65,7 @@ fun RkbAboutCard(modifier: Modifier = Modifier) {
         RkbGlassCard(mod) {
             Text("App Information", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             listOf(
-                "App Name" to "ORBIT Launcher",
+                "App Name" to "ARVEX Launcher",
                 "Version" to BuildConfig.VERSION_NAME,
                 "Version code" to BuildConfig.VERSION_CODE.toString(),
                 "Package" to context.packageName,
@@ -103,7 +103,7 @@ fun RkbAboutCard(modifier: Modifier = Modifier) {
             Text("Our Team", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text("RKB Studio", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
             Text("Developer & Creator", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-            Text("Thanks for using ORBIT Launcher!", style = MaterialTheme.typography.bodySmall)
+            Text("Thanks for using ARVEX Launcher!", style = MaterialTheme.typography.bodySmall)
         }
     }
 

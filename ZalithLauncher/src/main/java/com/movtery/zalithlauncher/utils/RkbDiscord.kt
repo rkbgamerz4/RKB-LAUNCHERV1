@@ -34,7 +34,7 @@ object RkbDiscord {
     private var appContext: Context? = null
 
     private var details = "In the launcher"
-    private var state = "ORBIT Launcher"
+    private var state = "ARVEX Launcher"
     private var startSeconds = 0L
 
     // Game-process tracking: "Playing" only while the :game process is alive.
@@ -85,14 +85,14 @@ object RkbDiscord {
         gameSeen = false
         playingSinceMs = System.currentTimeMillis()
         details = "Playing Minecraft $versionName"
-        state = "ORBIT Launcher"
+        state = "ARVEX Launcher"
         startSeconds = System.currentTimeMillis() / 1000
         sendPresence()
     }
 
     fun setInLauncher() {
         details = "In the launcher"
-        state = "ORBIT Launcher"
+        state = "ARVEX Launcher"
         startSeconds = 0L
         sendPresence()
     }

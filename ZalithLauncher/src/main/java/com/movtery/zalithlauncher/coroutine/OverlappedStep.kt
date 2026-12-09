@@ -1,5 +1,5 @@
 /*
- * RKB / ORBIT - runs a launch step in the background while the sequential task list keeps going.
+ * ARVEX - runs a launch step in the background while the sequential task list keeps going.
  *
  * Why: TaskFlowExecutor runs the tasks of a phase strictly one after another. The pre-launch account check is a
  * network round-trip (token validation / refresh) and the mod scan + game-file verification are disk work that do not

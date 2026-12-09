@@ -135,7 +135,7 @@ private fun GameBallContent(
                         .fillMaxSize()
                         .alpha(if (opened) 0.7f else 1f),
                     painter = painterResource(R.drawable.rkb_logo),
-                    contentDescription = "ORBIT menu"
+                    contentDescription = "ARVEX menu"
                 )
             }
         }

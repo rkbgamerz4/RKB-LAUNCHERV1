@@ -176,7 +176,7 @@ fun RkbTopNavBar(
         }
         Image(
             painter = painterResource(R.drawable.rkb_logo),
-            contentDescription = "ORBIT Launcher",
+            contentDescription = "ARVEX Launcher",
             modifier = Modifier.height(30.dp)
         )
         RkbGlassPill(modifier = Modifier.weight(1f)) {
@@ -271,13 +271,13 @@ fun RkbBrandTitle() {
     Row(verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.foundation.Image(
             painter = painterResource(R.drawable.rkb_logo),
-            contentDescription = "ORBIT",
+            contentDescription = "ARVEX",
             modifier = Modifier.height(26.dp)
         )
         Spacer(Modifier.width(8.dp))
         Text(
             text = androidx.compose.ui.text.buildAnnotatedString {
-                withStyle(androidx.compose.ui.text.SpanStyle(color = scheme.primary)) { append("ORBIT ") }
+                withStyle(androidx.compose.ui.text.SpanStyle(color = scheme.primary)) { append("ARVEX ") }
                 append("LAUNCHER")
             },
             style = MaterialTheme.typography.titleMedium,

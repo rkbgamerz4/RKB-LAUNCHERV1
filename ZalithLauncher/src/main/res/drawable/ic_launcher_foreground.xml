@@ -1,14 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ORBIT Launcher icon mark: flat black / electric blue / white, no glow or gradients. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#C8CCCF" android:fillType="evenOdd"
-        android:pathData="M74.35,51.94 L73.73,54.94 L73.73,61.94 L72.48,63.56 L63.10,71.50 L56.54,71.69 Z" />
-    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
-        android:pathData="M78.10,48.19 L74.35,51.94 L56.54,71.69 L54.79,71.69 Z" />
-    <path android:fillColor="#F4F6FA" android:fillType="evenOdd"
-        android:pathData="M65.89,54.15 L65.62,53.87 L56.23,57.40 L44.73,61.28 L44.22,61.82 L48.23,65.13 L55.73,65.56 L60.60,65.47 L63.48,62.87 L64.26,61.75 L65.78,56.62 Z M44.41,57.66 L44.71,57.94 L45.29,57.89 L55.66,54.17 L65.35,50.29 L65.81,49.92 L65.78,49.41 L64.60,47.75 L61.79,45.37 L49.60,45.48 L48.23,46.50 L43.96,51.00 L43.90,51.87 L44.59,53.25 Z M80.79,39.44 L80.32,38.65 L79.41,38.37 L71.79,39.33 L69.87,40.03 L69.30,41.19 L69.67,41.90 L73.04,45.42 L73.98,45.71 L76.16,44.56 L79.23,42.17 L80.51,40.69 Z" />
-    <path android:fillColor="#1B64FF" android:fillType="evenOdd"
-        android:pathData="M35.81,65.53 L36.04,65.94 L41.29,71.12 L41.85,71.56 L42.35,71.69 L48.41,71.62 L49.16,71.49 L51.46,68.73 L54.48,66.04 L54.41,65.88 L47.79,65.58 L47.04,65.06 L44.91,62.88 L44.41,62.67 L36.23,65.20 Z M34.29,58.77 L34.49,58.85 L39.54,54.44 L48.23,45.81 L49.41,44.98 L50.48,44.81 L62.10,44.89 L62.64,45.17 L63.54,46.00 L66.25,48.93 L67.54,48.34 L72.15,45.58 L72.25,45.24 L66.29,39.34 L65.66,39.00 L46.85,38.94 L45.85,39.11 L45.10,39.49 L36.73,47.50 L34.98,49.37 L34.66,50.62 Z M85.92,37.19 L85.48,36.72 L84.73,36.44 L83.48,36.31 L82.16,36.41 L78.04,37.18 L73.04,38.65 L72.89,38.83 L77.54,37.97 L79.66,37.87 L80.73,38.03 L81.29,38.27 L81.67,38.69 L81.79,39.19 L81.58,40.06 L81.00,41.00 L78.54,43.43 L75.48,45.62 L70.35,48.55 L65.10,50.94 L54.91,54.99 L47.16,57.80 L41.68,59.50 L41.56,59.36 L41.68,59.14 L43.53,58.07 L43.82,57.68 L44.10,53.31 L44.00,53.05 L43.73,53.08 L38.60,57.84 L36.04,59.95 L33.48,61.75 L25.41,66.84 L22.91,68.77 L22.00,69.76 L22.35,69.69 L26.23,67.39 L30.29,65.54 L35.23,63.77 L54.35,57.55 L63.79,53.95 L68.54,51.80 L72.60,49.59 L77.35,46.74 L81.66,43.67 L83.57,41.94 L85.35,39.75 L86.00,38.25 Z" />
-</vector>
+<!-- ARVEX Launcher icon foreground: the supplied logo, unmodified colors, transparent around it. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/arvex_icon_foreground"
+    android:gravity="fill" />
