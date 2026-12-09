@@ -83,7 +83,7 @@ Java_com_movtery_zalithlauncher_utils_RkbDiscord_nativeSetPresence(JNIEnv* env, 
     if (!g_client) return;
     discordpp::Activity activity;
     activity.SetType(discordpp::ActivityTypes::Playing);
-    activity.SetName("RKB LAUNCHER");
+    activity.SetName("ARVEX LAUNCHER");
     activity.SetDetails(toStd(env, details));
     activity.SetState(toStd(env, state));
     if (startSeconds > 0) {

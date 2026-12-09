@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 object RkbDiscord {
-    /** Public application (client) ID of the RKB LAUNCHER Discord application. Not a secret. */
+    /** Public application (client) ID of the ARVEX LAUNCHER Discord application. Not a secret. */
     const val APP_ID = 1555829146490241095L
 
     private val _status = MutableStateFlow("Starting...")
