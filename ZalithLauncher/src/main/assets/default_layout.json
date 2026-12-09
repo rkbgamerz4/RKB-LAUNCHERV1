@@ -1,112 +1,133 @@
 {
     "info": {
         "name": {
-            "default": "default",
+            "default": "ARVEX Default",
             "matchQueue": [
                 {
-                    "language_tag": "zh",
-                    "value": "預設"
+                    "language_tag": "zh-CN",
+                    "value": "ARVEX 默认布局"
                 },
                 {
-                    "language_tag": "zh-CN",
-                    "value": "默认"
+                    "language_tag": "zh-TW",
+                    "value": "ARVEX 預設佈局"
                 }
             ]
         },
         "author": {
-            "default": "MovTery",
+            "default": "ARVEX",
             "matchQueue": [
                 {
-                    "language_tag": "zh",
-                    "value": "墨北MovTery"
+                    "language_tag": "zh-CN",
+                    "value": "ARVEX 团队"
+                },
+                {
+                    "language_tag": "zh-TW",
+                    "value": "ARVEX 團隊"
                 }
             ]
         },
         "description": {
-            "default": "",
-            "matchQueue": []
+            "default": "ARVEX's built-in touch control layout.",
+            "matchQueue": [
+                {
+                    "language_tag": "zh-CN",
+                    "value": "ARVEX 内置触控布局。"
+                },
+                {
+                    "language_tag": "zh-TW",
+                    "value": "ARVEX 內建觸控佈局。"
+                }
+            ]
         },
-        "versionCode": 0,
-        "versionName": "2.0"
+        "versionCode": 1,
+        "versionName": "1.0"
     },
     "layers": [
         {
-            "name": "gui",
-            "uuid": "6df122c8cbf3",
+            "name": "arvex_hud",
+            "uuid": "be72f496d82b",
             "hide": false,
             "visibilityType": "always",
             "normalButtons": [
                 {
                     "text": {
-                        "default": "GUI",
-                        "matchQueue": []
+                        "default": "ARVEX",
+                        "matchQueue": [
+                            {
+                                "language_tag": "zh-CN",
+                                "value": "ARVEX 菜单"
+                            },
+                            {
+                                "language_tag": "zh-TW",
+                                "value": "ARVEX 選單"
+                            }
+                        ]
                     },
-                    "uuid": "166b980299c8420ab8",
+                    "uuid": "0b4290cba0c8979fb4",
                     "position": {
-                        "x": 10000,
-                        "y": 0
+                        "x": 9600,
+                        "y": 300
                     },
                     "buttonSize": {
                         "type": "percentage",
                         "widthDp": 50.0,
                         "heightDp": 50.0,
-                        "widthPercentage": 2289,
-                        "heightPercentage": 1100,
+                        "widthPercentage": 1700,
+                        "heightPercentage": 1250,
                         "widthReference": "screen_height",
                         "heightReference": "screen_height"
                     },
-                    "buttonStyle": "cac8c754ffa0",
+                    "buttonStyle": "ed28645ef9bc",
                     "visibilityType": "always",
                     "clickEvents": [
                         {
                             "type": "switch_layer",
-                            "key": "b7859a69d0d3"
-                        },
-                        {
-                            "type": "switch_layer",
-                            "key": "9cad88ccdb1c"
-                        },
-                        {
-                            "type": "switch_layer",
-                            "key": "81548d8b5adb"
-                        },
-                        {
-                            "type": "switch_layer",
-                            "key": "befebb63d5bf"
+                            "key": "3ae92d7f3118"
                         }
                     ],
                     "isSwipple": false,
                     "isPenetrable": false,
-                    "isToggleable": false
+                    "isToggleable": false,
+                    "textAlignment": "Center",
+                    "textBold": true
                 }
             ]
         },
         {
-            "name": "tab",
-            "uuid": "b7859a69d0d3",
-            "hide": false,
+            "name": "arvex_menu",
+            "uuid": "3ae92d7f3118",
+            "hide": true,
             "visibilityType": "always",
             "normalButtons": [
                 {
                     "text": {
-                        "default": "Esc",
-                        "matchQueue": []
+                        "default": "ESC",
+                        "matchQueue": [
+                            {
+                                "language_tag": "zh-CN",
+                                "value": "返回"
+                            },
+                            {
+                                "language_tag": "zh-TW",
+                                "value": "返回"
+                            }
+                        ]
                     },
-                    "uuid": "9f74414211ff444684",
+                    "uuid": "653bbf1690a23d89a9",
                     "position": {
-                        "x": 0,
-                        "y": 0
+                        "x": 400,
+                        "y": 600
                     },
                     "buttonSize": {
                         "type": "percentage",
                         "widthDp": 50.0,
                         "heightDp": 50.0,
-                        "widthPercentage": 2289,
-                        "heightPercentage": 1100,
+                        "widthPercentage": 1300,
+                        "heightPercentage": 1300,
                         "widthReference": "screen_height",
                         "heightReference": "screen_height"
                     },
-                    "buttonStyle": "43f4fb63f80a",
+                    "buttonStyle": "a364477b4684",
                     "visibilityType": "always",
                     "clickEvents": [
                         {
@@ -116,28 +137,39 @@
                     ],
                     "isSwipple": false,
                     "isPenetrable": false,
-                    "isToggleable": false
+                    "isToggleable": false,
+                    "textAlignment": "Center",
+                    "textBold": true
                 },
                 {
                     "text": {
-                        "default": "E",
-                        "matchQueue": []
+                        "default": "INV",
+                        "matchQueue": [
+                            {
+                                "language_tag": "zh-CN",
+                                "value": "背包"
+                            },
+                            {
+                                "language_tag": "zh-TW",
+                                "value": "背包"
+                            }
+                        ]
                     },
-                    "uuid": "9743e67ed3be4b8bbd",
+                    "uuid": "697fe3db403deed6d3",
                     "position": {
-                        "x": 7330,
-                        "y": 10000
+                        "x": 1600,
+                        "y": 600
                     },
                     "buttonSize": {
                         "type": "percentage",
                         "widthDp": 50.0,
                         "heightDp": 50.0,
-                        "widthPercentage": 1200,
-                        "heightPercentage": 1200,
+                        "widthPercentage": 1300,
+                        "heightPercentage": 1300,
                         "widthReference": "screen_height",
                         "heightReference": "screen_height"
                     },
-                    "buttonStyle": "cac8c754ffa0",
+                    "buttonStyle": "a364477b4684",
                     "visibilityType": "always",
                     "clickEvents": [
                         {
@@ -147,90 +179,39 @@
                     ],
                     "isSwipple": false,
                     "isPenetrable": false,
-                    "isToggleable": false
+                    "isToggleable": false,
+                    "textAlignment": "Center",
+                    "textBold": true
                 },
                 {
                     "text": {
-                        "default": "F3",
-                        "matchQueue": []
+                        "default": "TAB",
+                        "matchQueue": [
+                            {
+                                "language_tag": "zh-CN",
+                                "value": "列表"
+                            },
+                            {
+                                "language_tag": "zh-TW",
+                                "value": "列表"
+                            }
+                        ]
                     },
-                    "uuid": "8d52b73e45504bc291",
+                    "uuid": "6c0aa1db3d136d7fec",
                     "position": {
-                        "x": 1154,
-                        "y": 0
+                        "x": 2800,
+                        "y": 600
                     },
                     "buttonSize": {
                         "type": "percentage",
                         "widthDp": 50.0,
                         "heightDp": 50.0,
-                        "widthPercentage": 2289,
-                        "heightPercentage": 1100,
+                        "widthPercentage": 1300,
+                        "heightPercentage": 1300,
                         "widthReference": "screen_height",
                         "heightReference": "screen_height"
                     },
-                    "buttonStyle": "d1096cf91caa",
-                    "visibilityType": "always",
-                    "clickEvents": [
-                        {
-                            "type": "key",
-                            "key": "GLFW_KEY_F3"
-                        }
-                    ],
-                    "isSwipple": false,
-                    "isPenetrable": false,
-                    "isToggleable": false
-                },
-                {
-                    "text": {
-                        "default": "F5",
-                        "matchQueue": []
-                    },
-                    "uuid": "cdc5a1325c034b96ae",
-                    "position": {
-                        "x": 2308,
-                        "y": 0
-                    },
-                    "buttonSize": {
-                        "type": "percentage",
-                        "widthDp": 50.0,
-                        "heightDp": 50.0,
-                        "widthPercentage": 2289,
-                        "heightPercentage": 1100,
-                        "widthReference": "screen_height",
-                        "heightReference": "screen_height"
-                    },
-                    "buttonStyle": "21b054786830",
-                    "visibilityType": "always",
-                    "clickEvents": [
-                        {
-                            "type": "key",
-                            "key": "GLFW_KEY_F5"
-                        }
-                    ],
-                    "isSwipple": false,
-                    "isPenetrable": false,
-                    "isToggleable": false
-                },
-                {
-                    "text": {
-                        "default": "Tab",
-                        "matchQueue": []
-                    },
-                    "uuid": "fd8053d877dd412fbe",
-                    "position": {
-                        "x": 0,
-                        "y": 1239
-                    },
-                    "buttonSize": {
-                        "type": "percentage",
-                        "widthDp": 50.0,
-                        "heightDp": 50.0,
-                        "widthPercentage": 2289,
-                        "heightPercentage": 1100,
-                        "widthReference": "screen_height",
-                        "heightReference": "screen_height"
-                    },
-                    "buttonStyle": "a5824dc0029d",
+                    "buttonStyle": "a364477b4684",
                     "visibilityType": "always",
                     "clickEvents": [
                         {
@@ -240,28 +221,39 @@
                     ],
                     "isSwipple": false,
                     "isPenetrable": false,
-                    "isToggleable": false
+                    "isToggleable": false,
+                    "textAlignment": "Center",
+                    "textBold": true
                 },
                 {
                     "text": {
-                        "default": "T",
-                        "matchQueue": []
+                        "default": "CHAT",
+                        "matchQueue": [
+                            {
+                                "language_tag": "zh-CN",
+                                "value": "聊天"
+                            },
+                            {
+                                "language_tag": "zh-TW",
+                                "value": "聊天"
+                            }
+                        ]
                     },
-                    "uuid": "eb95c5df997842539a",
+                    "uuid": "7207ebbd269ceb24a0",
                     "position": {
-                        "x": 1154,
-                        "y": 1239
+                        "x": 4000,
+                        "y": 600
                     },
                     "buttonSize": {
                         "type": "percentage",
                         "widthDp": 50.0,
                         "heightDp": 50.0,
-                        "widthPercentage": 2289,
-                        "heightPercentage": 1100,
+                        "widthPercentage": 1300,
+                        "heightPercentage": 1300,
                         "widthReference": "screen_height",
                         "heightReference": "screen_height"
                     },
-                    "buttonStyle": "d1096cf91caa",
+                    "buttonStyle": "a364477b4684",
                     "visibilityType": "always",
                     "clickEvents": [
                         {
@@ -271,37 +263,105 @@
                     ],
                     "isSwipple": false,
                     "isPenetrable": false,
-                    "isToggleable": false
+                    "isToggleable": false,
+                    "textAlignment": "Center",
+                    "textBold": true
+                },
+                {
+                    "text": {
+                        "default": "F3",
+                        "matchQueue": []
+                    },
+                    "uuid": "90977c919381f5adf0",
+                    "position": {
+                        "x": 5200,
+                        "y": 600
+                    },
+                    "buttonSize": {
+                        "type": "percentage",
+                        "widthDp": 50.0,
+                        "heightDp": 50.0,
+                        "widthPercentage": 1300,
+                        "heightPercentage": 1300,
+                        "widthReference": "screen_height",
+                        "heightReference": "screen_height"
+                    },
+                    "buttonStyle": "a364477b4684",
+                    "visibilityType": "always",
+                    "clickEvents": [
+                        {
+                            "type": "key",
+                            "key": "GLFW_KEY_F3"
+                        }
+                    ],
+                    "isSwipple": false,
+                    "isPenetrable": false,
+                    "isToggleable": false,
+                    "textAlignment": "Center",
+                    "textBold": true
+                },
+                {
+                    "text": {
+                        "default": "F5",
+                        "matchQueue": []
+                    },
+                    "uuid": "19c08f99e4dcb7451c",
+                    "position": {
+                        "x": 6400,
+                        "y": 600
+                    },
+                    "buttonSize": {
+                        "type": "percentage",
+                        "widthDp": 50.0,
+                        "heightDp": 50.0,
+                        "widthPercentage": 1300,
+                        "heightPercentage": 1300,
+                        "widthReference": "screen_height",
+                        "heightReference": "screen_height"
+                    },
+                    "buttonStyle": "a364477b4684",
+                    "visibilityType": "always",
+                    "clickEvents": [
+                        {
+                            "type": "key",
+                            "key": "GLFW_KEY_F5"
+                        }
+                    ],
+                    "isSwipple": false,
+                    "isPenetrable": false,
+                    "isToggleable": false,
+                    "textAlignment": "Center",
+                    "textBold": true
                 },
                 {
                     "text": {
                         "default": "IME",
                         "matchQueue": [
                             {
-                                "language_tag": "zh",
-                                "value": "輸入法"
+                                "language_tag": "zh-CN",
+                                "value": "键盘"
                             },
                             {
-                                "language_tag": "zh-CN",
-                                "value": "输入法"
+                                "language_tag": "zh-TW",
+                                "value": "鍵盤"
                             }
                         ]
                     },
-                    "uuid": "bd02bca5cd894f0da5",
+                    "uuid": "4ecab2ff609fde0436",
                     "position": {
-                        "x": 2308,
-                        "y": 1239
+                        "x": 7600,
+                        "y": 600
                     },
                     "buttonSize": {
                         "type": "percentage",
                         "widthDp": 50.0,
                         "heightDp": 50.0,
-                        "widthPercentage": 2289,
-                        "heightPercentage": 1100,
+                        "widthPercentage": 1300,
+                        "heightPercentage": 1300,
                         "widthReference": "screen_height",
                         "heightReference": "screen_height"
                     },
-                    "buttonStyle": "0fa337d97f90",
+                    "buttonStyle": "a364477b4684",
                     "visibilityType": "always",
                     "clickEvents": [
                         {
@@ -311,115 +371,80 @@
                     ],
                     "isSwipple": false,
                     "isPenetrable": false,
-                    "isToggleable": false
+                    "isToggleable": false,
+                    "textAlignment": "Center",
+                    "textBold": true
+                },
+                {
+                    "text": {
+                        "default": "X",
+                        "matchQueue": []
+                    },
+                    "uuid": "2c4b3a6093c9b7e80e",
+                    "position": {
+                        "x": 8500,
+                        "y": 600
+                    },
+                    "buttonSize": {
+                        "type": "percentage",
+                        "widthDp": 50.0,
+                        "heightDp": 50.0,
+                        "widthPercentage": 1300,
+                        "heightPercentage": 1300,
+                        "widthReference": "screen_height",
+                        "heightReference": "screen_height"
+                    },
+                    "buttonStyle": "a364477b4684",
+                    "visibilityType": "always",
+                    "clickEvents": [
+                        {
+                            "type": "switch_layer",
+                            "key": "3ae92d7f3118"
+                        }
+                    ],
+                    "isSwipple": false,
+                    "isPenetrable": false,
+                    "isToggleable": false,
+                    "textAlignment": "Center",
+                    "textBold": true
                 }
             ]
         },
         {
-            "name": "control",
-            "uuid": "9cad88ccdb1c",
+            "name": "arvex_combat",
+            "uuid": "43640f422878",
             "hide": false,
             "visibilityType": "in_game",
             "normalButtons": [
                 {
                     "text": {
-                        "default": "Ctrl",
-                        "matchQueue": []
-                    },
-                    "uuid": "7cbfd1caa467471fb4",
-                    "position": {
-                        "x": 846,
-                        "y": 3105
-                    },
-                    "buttonSize": {
-                        "type": "percentage",
-                        "widthDp": 50.0,
-                        "heightDp": 50.0,
-                        "widthPercentage": 2621,
-                        "heightPercentage": 1100,
-                        "widthReference": "screen_height",
-                        "heightReference": "screen_height"
-                    },
-                    "buttonStyle": "ea3ab7bc621f",
-                    "visibilityType": "always",
-                    "clickEvents": [
-                        {
-                            "type": "key",
-                            "key": "GLFW_KEY_LEFT_CONTROL"
-                        }
-                    ],
-                    "isSwipple": false,
-                    "isPenetrable": false,
-                    "isToggleable": false
-                },
-                {
-                    "text": {
-                        "default": "Alt",
-                        "matchQueue": []
-                    },
-                    "uuid": "2aee05995e024ae4a5",
-                    "position": {
-                        "x": 2190,
-                        "y": 3105
-                    },
-                    "buttonSize": {
-                        "type": "percentage",
-                        "widthDp": 50.0,
-                        "heightDp": 50.0,
-                        "widthPercentage": 2621,
-                        "heightPercentage": 1100,
-                        "widthReference": "screen_height",
-                        "heightReference": "screen_height"
-                    },
-                    "buttonStyle": "d8cd25b80d5d",
-                    "visibilityType": "always",
-                    "clickEvents": [
-                        {
-                            "type": "key",
-                            "key": "GLFW_KEY_LEFT_ALT"
-                        }
-                    ],
-                    "isSwipple": false,
-                    "isPenetrable": false,
-                    "isToggleable": false
-                }
-            ]
-        },
-        {
-            "name": "layer2",
-            "uuid": "81548d8b5adb",
-            "hide": false,
-            "visibilityType": "always",
-            "normalButtons": [
-                {
-                    "text": {
-                        "default": "PRI",
+                        "default": "ATK",
                         "matchQueue": [
                             {
-                                "language_tag": "zh",
-                                "value": "左鍵"
+                                "language_tag": "zh-CN",
+                                "value": "攻击"
                             },
                             {
-                                "language_tag": "zh-CN",
-                                "value": "左键"
+                                "language_tag": "zh-TW",
+                                "value": "攻擊"
                             }
                         ]
                     },
-                    "uuid": "90dd63546ff14a92be",
+                    "uuid": "1b374b868090d76202",
                     "position": {
-                        "x": 7614,
-                        "y": 5480
+                        "x": 6200,
+                        "y": 5000
                     },
                     "buttonSize": {
                         "type": "percentage",
                         "widthDp": 50.0,
                         "heightDp": 50.0,
-                        "widthPercentage": 2150,
-                        "heightPercentage": 1380,
+                        "widthPercentage": 1700,
+                        "heightPercentage": 1700,
                         "widthReference": "screen_height",
                         "heightReference": "screen_height"
                     },
-                    "buttonStyle": "43f4fb63f80a",
+                    "buttonStyle": "b438c012c4ba",
                     "visibilityType": "always",
                     "clickEvents": [
                         {
@@ -428,38 +453,40 @@
                         }
                     ],
                     "isSwipple": false,
-                    "isPenetrable": true,
-                    "isToggleable": false
+                    "isPenetrable": false,
+                    "isToggleable": false,
+                    "textAlignment": "Center",
+                    "textBold": true
                 },
                 {
                     "text": {
-                        "default": "SEC",
+                        "default": "USE",
                         "matchQueue": [
                             {
-                                "language_tag": "zh",
-                                "value": "右鍵"
+                                "language_tag": "zh-CN",
+                                "value": "使用"
                             },
                             {
-                                "language_tag": "zh-CN",
-                                "value": "右键"
+                                "language_tag": "zh-TW",
+                                "value": "使用"
                             }
                         ]
                     },
-                    "uuid": "96e156843d754adda4",
+                    "uuid": "8aa9449b3043c4f8b6",
                     "position": {
-                        "x": 8690,
-                        "y": 5480
+                        "x": 8200,
+                        "y": 5200
                     },
                     "buttonSize": {
                         "type": "percentage",
                         "widthDp": 50.0,
                         "heightDp": 50.0,
-                        "widthPercentage": 2150,
-                        "heightPercentage": 1380,
+                        "widthPercentage": 1700,
+                        "heightPercentage": 1700,
                         "widthReference": "screen_height",
                         "heightReference": "screen_height"
                     },
-                    "buttonStyle": "21b054786830",
+                    "buttonStyle": "b438c012c4ba",
                     "visibilityType": "always",
                     "clickEvents": [
                         {
@@ -468,60 +495,40 @@
                         }
                     ],
                     "isSwipple": false,
-                    "isPenetrable": true,
-                    "isToggleable": false
-                },
-                {
-                    "text": {
-                        "default": "□",
-                        "matchQueue": []
-                    },
-                    "uuid": "53bea7b9f6974f6b9a",
-                    "position": {
-                        "x": 7614,
-                        "y": 7080
-                    },
-                    "buttonSize": {
-                        "type": "percentage",
-                        "widthDp": 50.0,
-                        "heightDp": 50.0,
-                        "widthPercentage": 2150,
-                        "heightPercentage": 1380,
-                        "widthReference": "screen_height",
-                        "heightReference": "screen_height"
-                    },
-                    "buttonStyle": "a5824dc0029d",
-                    "visibilityType": "always",
-                    "clickEvents": [
-                        {
-                            "type": "key",
-                            "key": "GLFW_KEY_LEFT_SHIFT"
-                        }
-                    ],
-                    "isSwipple": false,
                     "isPenetrable": false,
-                    "isToggleable": true
+                    "isToggleable": false,
+                    "textAlignment": "Center",
+                    "textBold": true
                 },
                 {
                     "text": {
-                        "default": "■",
-                        "matchQueue": []
+                        "default": "JUMP",
+                        "matchQueue": [
+                            {
+                                "language_tag": "zh-CN",
+                                "value": "跳跃"
+                            },
+                            {
+                                "language_tag": "zh-TW",
+                                "value": "跳躍"
+                            }
+                        ]
                     },
-                    "uuid": "ece30bbe48204713ae",
+                    "uuid": "5ea3d3c4308a8f4881",
                     "position": {
-                        "x": 8690,
-                        "y": 7080
+                        "x": 6200,
+                        "y": 7800
                     },
                     "buttonSize": {
                         "type": "percentage",
                         "widthDp": 50.0,
                         "heightDp": 50.0,
-                        "widthPercentage": 2150,
-                        "heightPercentage": 1380,
+                        "widthPercentage": 1900,
+                        "heightPercentage": 1900,
                         "widthReference": "screen_height",
                         "heightReference": "screen_height"
                     },
-                    "buttonStyle": "0fa337d97f90",
+                    "buttonStyle": "ed28645ef9bc",
                     "visibilityType": "always",
                     "clickEvents": [
                         {
@@ -531,44 +538,131 @@
                     ],
                     "isSwipple": false,
                     "isPenetrable": false,
-                    "isToggleable": false
-                }
-            ]
-        },
-        {
-            "name": "move",
-            "uuid": "befebb63d5bf",
-            "hide": false,
-            "visibilityType": "in_game",
-            "joystickButtons": [
+                    "isToggleable": false,
+                    "textAlignment": "Center",
+                    "textBold": true
+                },
                 {
-                    "uuid": "b581292c47294e099d",
-                    "position": {
-                        "x": 1121,
-                        "y": 7953
+                    "text": {
+                        "default": "SNEAK",
+                        "matchQueue": [
+                            {
+                                "language_tag": "zh-CN",
+                                "value": "潜行"
+                            },
+                            {
+                                "language_tag": "zh-TW",
+                                "value": "潛行"
+                            }
+                        ]
                     },
-                    "sizePercentage": 3417,
-                    "lockEvents": [
+                    "uuid": "4973dbf614f50ecdf7",
+                    "position": {
+                        "x": 8400,
+                        "y": 8000
+                    },
+                    "buttonSize": {
+                        "type": "percentage",
+                        "widthDp": 50.0,
+                        "heightDp": 50.0,
+                        "widthPercentage": 1500,
+                        "heightPercentage": 1500,
+                        "widthReference": "screen_height",
+                        "heightReference": "screen_height"
+                    },
+                    "buttonStyle": "f817e1cac508",
+                    "visibilityType": "always",
+                    "clickEvents": [
+                        {
+                            "type": "key",
+                            "key": "GLFW_KEY_LEFT_SHIFT"
+                        }
+                    ],
+                    "isSwipple": false,
+                    "isPenetrable": false,
+                    "isToggleable": true,
+                    "textAlignment": "Center",
+                    "textBold": true
+                },
+                {
+                    "text": {
+                        "default": "SPRINT",
+                        "matchQueue": [
+                            {
+                                "language_tag": "zh-CN",
+                                "value": "疾跑"
+                            },
+                            {
+                                "language_tag": "zh-TW",
+                                "value": "疾走"
+                            }
+                        ]
+                    },
+                    "uuid": "b2efbaf7646f26b28a",
+                    "position": {
+                        "x": 4600,
+                        "y": 8000
+                    },
+                    "buttonSize": {
+                        "type": "percentage",
+                        "widthDp": 50.0,
+                        "heightDp": 50.0,
+                        "widthPercentage": 1400,
+                        "heightPercentage": 1400,
+                        "widthReference": "screen_height",
+                        "heightReference": "screen_height"
+                    },
+                    "buttonStyle": "f817e1cac508",
+                    "visibilityType": "always",
+                    "clickEvents": [
                         {
                             "type": "key",
                             "key": "GLFW_KEY_LEFT_CONTROL"
                         }
-                    ]
+                    ],
+                    "isSwipple": false,
+                    "isPenetrable": false,
+                    "isToggleable": true,
+                    "textAlignment": "Center",
+                    "textBold": true
+                }
+            ]
+        },
+        {
+            "name": "arvex_move",
+            "uuid": "d75261cebc35",
+            "hide": false,
+            "visibilityType": "in_game",
+            "joystickButtons": [
+                {
+                    "uuid": "e425c01ce95a1e6fdc",
+                    "position": {
+                        "x": 300,
+                        "y": 5500
+                    },
+                    "sizeType": "percentage",
+                    "sizePercentage": 3300,
+                    "joystickStyleId": "064aeb27cb81",
+                    "deadZoneRatio": 0.35,
+                    "lockThreshold": 0.3,
+                    "canLock": true,
+                    "triggerMode": "drag",
+                    "visibilityType": "in_game"
                 }
             ]
         }
     ],
     "styles": [
         {
-            "name": "topend",
-            "uuid": "21b054786830",
+            "name": "arvex_primary",
+            "uuid": "b438c012c4ba",
             "animateSwap": false,
-            "commonStyle": false,
+            "commonStyle": true,
             "lightStyle": {
                 "alpha": 1.0,
                 "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
+                "backgroundColor": 1712004886,
+                "pressedBackgroundColor": 3425598770,
                 "contentColor": 4294967295,
                 "pressedContentColor": 4294967295,
                 "borderWidth": 0,
@@ -576,23 +670,23 @@
                 "borderColor": 4294967295,
                 "pressedBorderColor": 4294967295,
                 "borderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 40.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 0.0
+                    "topStart": 50.0,
+                    "topEnd": 50.0,
+                    "bottomEnd": 50.0,
+                    "bottomStart": 50.0
                 },
                 "pressedBorderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 40.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 0.0
+                    "topStart": 50.0,
+                    "topEnd": 50.0,
+                    "bottomEnd": 50.0,
+                    "bottomStart": 50.0
                 }
             },
             "darkStyle": {
                 "alpha": 1.0,
                 "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
+                "backgroundColor": 1712004886,
+                "pressedBackgroundColor": 3425598770,
                 "contentColor": 4294967295,
                 "pressedContentColor": 4294967295,
                 "borderWidth": 0,
@@ -600,29 +694,29 @@
                 "borderColor": 4294967295,
                 "pressedBorderColor": 4294967295,
                 "borderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 40.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 0.0
+                    "topStart": 50.0,
+                    "topEnd": 50.0,
+                    "bottomEnd": 50.0,
+                    "bottomStart": 50.0
                 },
                 "pressedBorderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 40.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 0.0
+                    "topStart": 50.0,
+                    "topEnd": 50.0,
+                    "bottomEnd": 50.0,
+                    "bottomStart": 50.0
                 }
             }
         },
         {
-            "name": "topstart",
-            "uuid": "43f4fb63f80a",
+            "name": "arvex_accent",
+            "uuid": "ed28645ef9bc",
             "animateSwap": false,
-            "commonStyle": false,
+            "commonStyle": true,
             "lightStyle": {
                 "alpha": 1.0,
                 "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
+                "backgroundColor": 3425598770,
+                "pressedBackgroundColor": 4279983648,
                 "contentColor": 4294967295,
                 "pressedContentColor": 4294967295,
                 "borderWidth": 0,
@@ -630,23 +724,23 @@
                 "borderColor": 4294967295,
                 "pressedBorderColor": 4294967295,
                 "borderRadius": {
-                    "topStart": 40.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 0.0
+                    "topStart": 50.0,
+                    "topEnd": 50.0,
+                    "bottomEnd": 50.0,
+                    "bottomStart": 50.0
                 },
                 "pressedBorderRadius": {
-                    "topStart": 40.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 0.0
+                    "topStart": 50.0,
+                    "topEnd": 50.0,
+                    "bottomEnd": 50.0,
+                    "bottomStart": 50.0
                 }
             },
             "darkStyle": {
                 "alpha": 1.0,
                 "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
+                "backgroundColor": 3425598770,
+                "pressedBackgroundColor": 4279983648,
                 "contentColor": 4294967295,
                 "pressedContentColor": 4294967295,
                 "borderWidth": 0,
@@ -654,341 +748,158 @@
                 "borderColor": 4294967295,
                 "pressedBorderColor": 4294967295,
                 "borderRadius": {
-                    "topStart": 40.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 0.0
+                    "topStart": 50.0,
+                    "topEnd": 50.0,
+                    "bottomEnd": 50.0,
+                    "bottomStart": 50.0
                 },
                 "pressedBorderRadius": {
-                    "topStart": 40.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 0.0
+                    "topStart": 50.0,
+                    "topEnd": 50.0,
+                    "bottomEnd": 50.0,
+                    "bottomStart": 50.0
                 }
             }
         },
         {
-            "name": "bottomend",
-            "uuid": "0fa337d97f90",
+            "name": "arvex_menu",
+            "uuid": "a364477b4684",
             "animateSwap": false,
-            "commonStyle": false,
+            "commonStyle": true,
             "lightStyle": {
                 "alpha": 1.0,
                 "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
+                "backgroundColor": 1929379840,
+                "pressedBackgroundColor": 3426606212,
                 "contentColor": 4294967295,
-                "pressedContentColor": 4294967295,
+                "pressedContentColor": 4278190080,
                 "borderWidth": 0,
                 "pressedBorderWidth": 0,
                 "borderColor": 4294967295,
                 "pressedBorderColor": 4294967295,
                 "borderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 40.0,
-                    "bottomStart": 0.0
+                    "topStart": 26.0,
+                    "topEnd": 26.0,
+                    "bottomEnd": 26.0,
+                    "bottomStart": 26.0
                 },
                 "pressedBorderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 40.0,
-                    "bottomStart": 0.0
+                    "topStart": 26.0,
+                    "topEnd": 26.0,
+                    "bottomEnd": 26.0,
+                    "bottomStart": 26.0
                 }
             },
             "darkStyle": {
                 "alpha": 1.0,
                 "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
+                "backgroundColor": 1929379840,
+                "pressedBackgroundColor": 3426606212,
                 "contentColor": 4294967295,
-                "pressedContentColor": 4294967295,
+                "pressedContentColor": 4278190080,
                 "borderWidth": 0,
                 "pressedBorderWidth": 0,
                 "borderColor": 4294967295,
                 "pressedBorderColor": 4294967295,
                 "borderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 40.0,
-                    "bottomStart": 0.0
+                    "topStart": 26.0,
+                    "topEnd": 26.0,
+                    "bottomEnd": 26.0,
+                    "bottomStart": 26.0
                 },
                 "pressedBorderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 40.0,
-                    "bottomStart": 0.0
+                    "topStart": 26.0,
+                    "topEnd": 26.0,
+                    "bottomEnd": 26.0,
+                    "bottomStart": 26.0
                 }
             }
         },
         {
-            "name": "bottomstart",
-            "uuid": "a5824dc0029d",
+            "name": "arvex_flat",
+            "uuid": "f817e1cac508",
             "animateSwap": false,
-            "commonStyle": false,
+            "commonStyle": true,
             "lightStyle": {
                 "alpha": 1.0,
                 "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
+                "backgroundColor": 1711276032,
+                "pressedBackgroundColor": 3426606212,
                 "contentColor": 4294967295,
-                "pressedContentColor": 4294967295,
+                "pressedContentColor": 4278190080,
                 "borderWidth": 0,
                 "pressedBorderWidth": 0,
                 "borderColor": 4294967295,
                 "pressedBorderColor": 4294967295,
                 "borderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 40.0
+                    "topStart": 14.0,
+                    "topEnd": 14.0,
+                    "bottomEnd": 14.0,
+                    "bottomStart": 14.0
                 },
                 "pressedBorderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 40.0
+                    "topStart": 14.0,
+                    "topEnd": 14.0,
+                    "bottomEnd": 14.0,
+                    "bottomStart": 14.0
                 }
             },
             "darkStyle": {
                 "alpha": 1.0,
                 "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
+                "backgroundColor": 1711276032,
+                "pressedBackgroundColor": 3426606212,
                 "contentColor": 4294967295,
-                "pressedContentColor": 4294967295,
+                "pressedContentColor": 4278190080,
                 "borderWidth": 0,
                 "pressedBorderWidth": 0,
                 "borderColor": 4294967295,
                 "pressedBorderColor": 4294967295,
                 "borderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 40.0
+                    "topStart": 14.0,
+                    "topEnd": 14.0,
+                    "bottomEnd": 14.0,
+                    "bottomStart": 14.0
                 },
                 "pressedBorderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 40.0
+                    "topStart": 14.0,
+                    "topEnd": 14.0,
+                    "bottomEnd": 14.0,
+                    "bottomStart": 14.0
                 }
             }
-        },
+        }
+    ],
+    "joystickStyles": [
         {
-            "name": "end",
-            "uuid": "d8cd25b80d5d",
-            "animateSwap": false,
-            "commonStyle": false,
+            "name": "arvex_joystick",
+            "uuid": "064aeb27cb81",
+            "commonStyle": true,
             "lightStyle": {
                 "alpha": 1.0,
-                "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
-                "contentColor": 4294967295,
-                "pressedContentColor": 4294967295,
-                "borderWidth": 0,
-                "pressedBorderWidth": 0,
+                "backgroundColor": 1712004886,
+                "joystickColor": 3426606212,
+                "joystickCanLockColor": 3439318351,
+                "joystickLockedColor": 3429494958,
+                "lockMarkColor": 4294967295,
+                "borderWidthRatio": 0,
                 "borderColor": 4294967295,
-                "pressedBorderColor": 4294967295,
-                "borderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 40.0,
-                    "bottomEnd": 40.0,
-                    "bottomStart": 0.0
-                },
-                "pressedBorderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 40.0,
-                    "bottomEnd": 40.0,
-                    "bottomStart": 0.0
-                }
+                "backgroundShape": 50,
+                "joystickShape": 50,
+                "joystickSize": 0.45
             },
             "darkStyle": {
                 "alpha": 1.0,
-                "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
-                "contentColor": 4294967295,
-                "pressedContentColor": 4294967295,
-                "borderWidth": 0,
-                "pressedBorderWidth": 0,
+                "backgroundColor": 1712004886,
+                "joystickColor": 3426606212,
+                "joystickCanLockColor": 3439318351,
+                "joystickLockedColor": 3429494958,
+                "lockMarkColor": 4294967295,
+                "borderWidthRatio": 0,
                 "borderColor": 4294967295,
-                "pressedBorderColor": 4294967295,
-                "borderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 40.0,
-                    "bottomEnd": 40.0,
-                    "bottomStart": 0.0
-                },
-                "pressedBorderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 40.0,
-                    "bottomEnd": 40.0,
-                    "bottomStart": 0.0
-                }
-            }
-        },
-        {
-            "name": "start",
-            "uuid": "ea3ab7bc621f",
-            "animateSwap": false,
-            "commonStyle": false,
-            "lightStyle": {
-                "alpha": 1.0,
-                "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
-                "contentColor": 4294967295,
-                "pressedContentColor": 4294967295,
-                "borderWidth": 0,
-                "pressedBorderWidth": 0,
-                "borderColor": 4294967295,
-                "pressedBorderColor": 4294967295,
-                "borderRadius": {
-                    "topStart": 40.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 40.0
-                },
-                "pressedBorderRadius": {
-                    "topStart": 40.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 40.0
-                }
-            },
-            "darkStyle": {
-                "alpha": 1.0,
-                "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
-                "contentColor": 4294967295,
-                "pressedContentColor": 4294967295,
-                "borderWidth": 0,
-                "pressedBorderWidth": 0,
-                "borderColor": 4294967295,
-                "pressedBorderColor": 4294967295,
-                "borderRadius": {
-                    "topStart": 40.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 40.0
-                },
-                "pressedBorderRadius": {
-                    "topStart": 40.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 40.0
-                }
-            }
-        },
-        {
-            "name": "rounded",
-            "uuid": "cac8c754ffa0",
-            "animateSwap": false,
-            "commonStyle": false,
-            "lightStyle": {
-                "alpha": 1.0,
-                "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
-                "contentColor": 4294967295,
-                "pressedContentColor": 4294967295,
-                "borderWidth": 0,
-                "pressedBorderWidth": 0,
-                "borderColor": 4294967295,
-                "pressedBorderColor": 4294967295,
-                "borderRadius": {
-                    "topStart": 40.0,
-                    "topEnd": 40.0,
-                    "bottomEnd": 40.0,
-                    "bottomStart": 40.0
-                },
-                "pressedBorderRadius": {
-                    "topStart": 40.0,
-                    "topEnd": 40.0,
-                    "bottomEnd": 40.0,
-                    "bottomStart": 40.0
-                }
-            },
-            "darkStyle": {
-                "alpha": 1.0,
-                "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
-                "contentColor": 4294967295,
-                "pressedContentColor": 4294967295,
-                "borderWidth": 0,
-                "pressedBorderWidth": 0,
-                "borderColor": 4294967295,
-                "pressedBorderColor": 4294967295,
-                "borderRadius": {
-                    "topStart": 40.0,
-                    "topEnd": 40.0,
-                    "bottomEnd": 40.0,
-                    "bottomStart": 40.0
-                },
-                "pressedBorderRadius": {
-                    "topStart": 40.0,
-                    "topEnd": 40.0,
-                    "bottomEnd": 40.0,
-                    "bottomStart": 40.0
-                }
-            }
-        },
-        {
-            "name": "default",
-            "uuid": "d1096cf91caa",
-            "animateSwap": false,
-            "commonStyle": false,
-            "lightStyle": {
-                "alpha": 1.0,
-                "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
-                "contentColor": 4294967295,
-                "pressedContentColor": 4294967295,
-                "borderWidth": 0,
-                "pressedBorderWidth": 0,
-                "borderColor": 4294967295,
-                "pressedBorderColor": 4294967295,
-                "borderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 0.0
-                },
-                "pressedBorderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 0.0
-                }
-            },
-            "darkStyle": {
-                "alpha": 1.0,
-                "pressedAlpha": 1.0,
-                "backgroundColor": 2147483648,
-                "pressedBackgroundColor": 3012069512,
-                "contentColor": 4294967295,
-                "pressedContentColor": 4294967295,
-                "borderWidth": 0,
-                "pressedBorderWidth": 0,
-                "borderColor": 4294967295,
-                "pressedBorderColor": 4294967295,
-                "borderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 0.0
-                },
-                "pressedBorderRadius": {
-                    "topStart": 0.0,
-                    "topEnd": 0.0,
-                    "bottomEnd": 0.0,
-                    "bottomStart": 0.0
-                }
+                "backgroundShape": 50,
+                "joystickShape": 50,
+                "joystickSize": 0.45
             }
         }
     ],

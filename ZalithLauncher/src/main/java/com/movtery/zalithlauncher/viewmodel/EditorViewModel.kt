@@ -28,6 +28,7 @@ import androidx.lifecycle.viewModelScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.movtery.layer_controller.data.HideLayerWhen
 import com.movtery.layer_controller.layout.ControlLayout
+import com.movtery.layer_controller.layout.loadLayoutFromString
 import com.movtery.layer_controller.observable.ObservableButtonStyle
 import com.movtery.layer_controller.observable.ObservableControlLayer
 import com.movtery.layer_controller.observable.ObservableControlLayout
@@ -130,6 +131,52 @@ class EditorViewModel : ViewModel() {
     fun initLayout(layout: ControlLayout) {
         if (!::observableLayout.isInitialized) {
             this.observableLayout = ObservableControlLayout(layout)
+        }
+    }
+
+    /**
+     * Replace the layout currently being edited with a fresh one.
+     *
+     * Used by the editor's "Reset to ARVEX Default" action to restore the
+     * launcher's own built-in layout. Any transient editor state that points at
+     * widgets/layers which no longer exist is cleared so the UI does not keep a
+     * stale selection after the reset.
+     */
+    fun resetLayout(layout: ControlLayout) {
+        this.observableLayout = ObservableControlLayout(layout)
+        this.selectedLayer = null
+        this.selectedWidget = null
+        this.selectedStyle = null
+        this.selectedJoystickStyle = null
+    }
+
+    /**
+     * Restore the editor to ARVEX's built-in default layout and persist it to
+     * [targetFile].
+     *
+     * The built-in layout is read from the immutable asset `default_layout.json`
+     * so the user's edits can never corrupt the shipped default. Only the
+     * control layout file being edited is overwritten; accounts, versions,
+     * worlds and every other setting are left untouched.
+     */
+    fun resetToBuiltInDefault(
+        context: Context,
+        targetFile: File,
+        onFailure: (Exception) -> Unit,
+        onDone: () -> Unit
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val json = context.assets.open("default_layout.json")
+                    .bufferedReader()
+                    .use { it.readText() }
+                val layout = loadLayoutFromString(json)
+                withContext(Dispatchers.Main) { resetLayout(layout) }
+                layout.saveToFile(targetFile)
+                withContext(Dispatchers.Main) { onDone() }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onFailure(e) }
+            }
         }
     }
 

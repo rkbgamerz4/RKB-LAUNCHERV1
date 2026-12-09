@@ -18,6 +18,7 @@
 
 package com.movtery.zalithlauncher.ui.screens.main.control_editor
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -102,6 +104,9 @@ fun BoxWithConstraintsScope.ControlEditor(
     val layers by viewModel.observableLayout.layers.collectAsStateWithLifecycle()
     val styles by viewModel.observableLayout.styles.collectAsStateWithLifecycle()
     val joystickStyles by viewModel.observableLayout.joystickStyles.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    var showResetDefaultConfirm by remember { mutableStateOf(false) }
 
     /** 默认新建的控件层的名称 */
     val defaultLayerName = stringResource(R.string.control_editor_edit_layer_default)
@@ -285,6 +290,7 @@ fun BoxWithConstraintsScope.ControlEditor(
         onPreviewHideLayerChanged = { hideWhen ->
             viewModel.previewHideLayerWhen = hideWhen
         },
+        onResetDefault = { showResetDefaultConfirm = true },
         onSave = {
             viewModel.save(targetFile, onSaved = {})
         },
@@ -293,6 +299,33 @@ fun BoxWithConstraintsScope.ControlEditor(
         },
         onExit = menuExit,
     )
+
+    if (showResetDefaultConfirm) {
+        SimpleAlertDialog(
+            title = stringResource(R.string.control_editor_reset_default_title),
+            text = stringResource(R.string.control_editor_reset_default_message),
+            onConfirm = {
+                showResetDefaultConfirm = false
+                viewModel.resetToBuiltInDefault(
+                    context = context,
+                    targetFile = targetFile,
+                    onFailure = { e ->
+                        viewModel.editorOperation = EditorOperation.SaveFailed(e)
+                    },
+                    onDone = {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.control_editor_reset_default_done),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                )
+            },
+            onDismiss = {
+                showResetDefaultConfirm = false
+            }
+        )
+    }
 
     MenuBox(
         modifier = Modifier.guideNode(

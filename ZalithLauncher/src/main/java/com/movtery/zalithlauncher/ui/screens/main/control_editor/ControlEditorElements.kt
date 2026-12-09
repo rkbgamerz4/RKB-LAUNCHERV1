@@ -245,6 +245,7 @@ fun EditorMenu(
     onPreviewScenarioChanged: (PreviewScenario) -> Unit,
     previewHideLayerWhen: HideLayerWhen,
     onPreviewHideLayerChanged: (HideLayerWhen) -> Unit,
+    onResetDefault: () -> Unit,
     onSave: () -> Unit,
     saveAndExit: () -> Unit,
     onExit: () -> Unit
@@ -274,6 +275,7 @@ fun EditorMenu(
                 onPreviewScenarioChanged = onPreviewScenarioChanged,
                 previewHideLayerWhen = previewHideLayerWhen,
                 onPreviewHideLayerChanged = onPreviewHideLayerChanged,
+                onResetDefault = onResetDefault,
                 onSave = onSave,
                 saveAndExit = saveAndExit,
                 onExit = onExit
@@ -338,6 +340,7 @@ private fun EditorMenuContent(
     onPreviewScenarioChanged: (PreviewScenario) -> Unit,
     previewHideLayerWhen: HideLayerWhen,
     onPreviewHideLayerChanged: (HideLayerWhen) -> Unit,
+    onResetDefault: () -> Unit,
     onSave: () -> Unit,
     saveAndExit: () -> Unit,
     onExit: () -> Unit,
@@ -592,6 +595,20 @@ private fun EditorMenuContent(
 
         item {
             Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        //重置为 ARVEX 默认布局
+        item(key = "reset_default") {
+            MenuTextButton(
+                modifier = Modifier.fillMaxWidth(),
+                text = stringResource(R.string.control_editor_menu_reset_default),
+                onClick = {
+                    closeScreen()
+                    onResetDefault()
+                },
+                color = color,
+                contentColor = contentColor,
+            )
         }
 
         //保存

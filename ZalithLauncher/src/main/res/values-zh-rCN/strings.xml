@@ -1151,6 +1151,10 @@
     <string name="control_editor_menu_widget_snap_mode">控件吸附模式</string>
     <string name="control_editor_menu_widget_snap_mode_fullscreen">全屏吸附</string>
     <string name="control_editor_menu_widget_snap_mode_local">小范围吸附</string>
+    <string name="control_editor_menu_reset_default">重置为 ARVEX 默认布局</string>
+    <string name="control_editor_reset_default_title">重置为 ARVEX 默认布局</string>
+    <string name="control_editor_reset_default_message">此操作将放弃当前修改，并恢复 ARVEX 内置的默认控制布局。您的账号、版本、存档及其他设置不会受到影响。是否继续？</string>
+    <string name="control_editor_reset_default_done">控制布局已重置为 ARVEX 默认布局。</string>
     <string name="control_editor_menu_save_and_exit">保存并退出</string>
     <string name="control_editor_layers_title">控件层</string>
     <string name="control_editor_layers_create">新建</string>

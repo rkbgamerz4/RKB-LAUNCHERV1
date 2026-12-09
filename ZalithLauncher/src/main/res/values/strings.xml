@@ -1154,6 +1154,10 @@
     <string name="control_editor_menu_widget_snap_mode">Control Snapping Mode</string>
     <string name="control_editor_menu_widget_snap_mode_fullscreen">Fullscreen Snapping</string>
     <string name="control_editor_menu_widget_snap_mode_local">Local Snapping</string>
+    <string name="control_editor_menu_reset_default">Reset to ARVEX Default</string>
+    <string name="control_editor_reset_default_title">Reset to ARVEX Default</string>
+    <string name="control_editor_reset_default_message">This will discard the current edits and restore ARVEX\'s built-in default control layout. Your accounts, versions, worlds and other settings are not affected. Continue?</string>
+    <string name="control_editor_reset_default_done">Control layout reset to ARVEX default.</string>
     <string name="control_editor_menu_save_and_exit">Save and Exit</string>
     <string name="control_editor_layers_title">Control Layers</string>
     <string name="control_editor_layers_create">Create New</string>
