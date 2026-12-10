@@ -246,7 +246,17 @@ class GameLauncher(
                 com.movtery.zalithlauncher.game.perf.RkbSessionStats.noteLaunch(version.getVersionName(), profile.id, ram, emptyList())
                 return@runCatching
             }
-            val added = com.movtery.zalithlauncher.game.perf.RkbPerf.apply(args, profile, ram, serverVm = isServerVm())
+            val custom = com.movtery.zalithlauncher.game.perf.RkbPerfCustom.fromSettings(
+                gc = AllSettings.rkbPerfCustomGc.getValue(),
+                pause = AllSettings.rkbPerfCustomPause.getValue(),
+                parallelRefProc = AllSettings.rkbPerfCustomRefProc.getValue()
+            )
+            val added = com.movtery.zalithlauncher.game.perf.RkbPerf.apply(
+                args = args,
+                profile = profile,
+                serverVm = isServerVm(),
+                custom = custom
+            )
             if (added.isNotEmpty()) com.movtery.zalithlauncher.game.perf.RkbPerfGuard.markPending(dir, profile.id)
             com.movtery.zalithlauncher.game.perf.RkbSessionStats.noteLaunch(version.getVersionName(), profile.id, ram, added)
             Logger.info(TAG, "RKB performance profile: ${profile.id}, extra JVM args: ${added.ifEmpty { listOf("none") }}")

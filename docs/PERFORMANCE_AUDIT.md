@@ -50,5 +50,7 @@ The launcher controls: JVM arguments, native environment variables, renderer cho
 - **Measurements added per session**: CPU cores kept busy, peak memory of the game process, display refresh rate (next to the per-frame numbers).
 - **Device advisor**: GPU family from the SoC (certain for Qualcomm, "likely" for others), Vulkan version, display refresh rate, and a renderer TEST ORDER built from renderers that exist in this build.
   It is a starting list to benchmark, never applied automatically; Zink is only suggested with Vulkan 1.2+ (the launcher's own threshold).
-- **Profiles** renamed to match the plan: Low-end / Extreme performance, Balanced, Ultra quality (stored ids unchanged). Targets are labelled aspirational. Suggested Minecraft video settings are advice only.
+- **Profiles** (current state): Balanced (default), High FPS, Maximum performance and Custom. The Custom choices (collector,
+  G1 pause target, parallel reference processing) are stored independently and persist across restarts and versions.
+  Targets are never promises; the measured session card is the source of truth. Suggested Minecraft video settings are advice only.
 - **Checked and found NOT to be a bottleneck**: the in-game FPS poll (once per second), the log pipe (the listener is attached only while the log window is open).

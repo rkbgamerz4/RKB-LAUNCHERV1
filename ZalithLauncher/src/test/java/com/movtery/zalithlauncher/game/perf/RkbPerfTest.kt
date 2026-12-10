@@ -13,72 +13,124 @@ class RkbPerfTest {
     fun balancedChangesNothing() {
         val args = baseArgs()
         val before = args.toList()
-        val added = RkbPerf.apply(args, RkbPerfProfile.Balanced, 3072, serverVm = true)
+        val added = RkbPerf.apply(args, RkbPerfProfile.Balanced, serverVm = true)
         assertTrue(added.isEmpty())
         assertEquals(before, args)
     }
 
     @Test
-    fun maxFpsAddsG1AndKeepsHeapSettings() {
+    fun highFpsAddsG1AndKeepsHeapSettings() {
         val args = baseArgs()
-        RkbPerf.apply(args, RkbPerfProfile.MaxFps, 3072, serverVm = true)
+        val added = RkbPerf.apply(args, RkbPerfProfile.HighFps, serverVm = true)
         assertTrue(args.containsAll(listOf("-XX:+UseG1GC", "-XX:MaxGCPauseMillis=50")))
+        assertEquals(listOf("-XX:+UseG1GC", "-XX:MaxGCPauseMillis=50"), added)
         assertTrue(args.contains("-Xms3072M"))
         assertTrue(args.contains("-Xmx3072M"))
     }
 
     @Test
-    fun lowEndHalvesStartingHeapAndUsesSerialButNeverChangesXmx() {
+    fun maximumAddsG1RefProcAndKeepsHeapSettings() {
         val args = baseArgs()
-        RkbPerf.apply(args, RkbPerfProfile.LowEnd, 3072, serverVm = true)
-        assertTrue(args.contains("-Xms1536M"))
-        assertFalse(args.contains("-Xms3072M"))
+        val added = RkbPerf.apply(args, RkbPerfProfile.Maximum, serverVm = true)
+        assertTrue(args.containsAll(listOf("-XX:+UseG1GC", "-XX:MaxGCPauseMillis=30", "-XX:+ParallelRefProcEnabled")))
+        assertEquals(3, added.size)
+        assertTrue(args.contains("-Xms3072M"))
         assertTrue(args.contains("-Xmx3072M"))
-        assertTrue(args.contains("-XX:+UseSerialGC"))
     }
 
     @Test
-    fun lowEndStartingHeapNeverBelow512OrAboveMax() {
-        val args = mutableListOf("-Xms1024M", "-Xmx1024M")
-        RkbPerf.apply(args, RkbPerfProfile.LowEnd, 1024, serverVm = true)
-        assertTrue(args.contains("-Xms512M"))
-        val tiny = mutableListOf("-Xms768M", "-Xmx768M")
-        RkbPerf.apply(tiny, RkbPerfProfile.LowEnd, 768, serverVm = true)
-        assertTrue("heap below 1 GB is left alone", tiny.contains("-Xms768M"))
+    fun customProfileUsesItsOwnCollectorAndTuning() {
+        val args = baseArgs()
+        val added = RkbPerf.apply(
+            args,
+            RkbPerfProfile.Custom,
+            serverVm = true,
+            custom = RkbPerfCustom(gc = RkbPerfCustom.GC_G1, pauseMs = 100, parallelRefProc = true)
+        )
+        assertTrue(added.contains("-XX:+UseG1GC"))
+        assertTrue(added.contains("-XX:MaxGCPauseMillis=100"))
+        assertTrue(added.contains("-XX:+ParallelRefProcEnabled"))
+
+        val serial = baseArgs()
+        RkbPerf.apply(
+            serial,
+            RkbPerfProfile.Custom,
+            serverVm = true,
+            custom = RkbPerfCustom(gc = RkbPerfCustom.GC_SERIAL)
+        )
+        assertTrue(serial.contains("-XX:+UseSerialGC"))
+        assertFalse(serial.contains("-XX:+UseG1GC"))
+    }
+
+    @Test
+    fun customProfileWithNoCollectorAddsNothing() {
+        val args = baseArgs()
+        val before = args.toList()
+        val added = RkbPerf.apply(
+            args,
+            RkbPerfProfile.Custom,
+            serverVm = true,
+            custom = RkbPerfCustom(gc = RkbPerfCustom.GC_NONE)
+        )
+        assertTrue(added.isEmpty())
+        assertEquals(before, args)
+    }
+
+    @Test
+    fun customFromSettingsToleratesMalformedValues() {
+        val fallback = RkbPerfCustom.fromSettings(gc = "nonsense", pause = "not-a-number", parallelRefProc = true)
+        assertEquals(RkbPerfCustom.GC_G1, fallback.gc)
+        assertEquals(50, fallback.pauseMs)
+        val clamped = RkbPerfCustom.fromSettings(gc = RkbPerfCustom.GC_G1, pause = "9999", parallelRefProc = false)
+        assertEquals(500, clamped.pauseMs)
+        val negative = RkbPerfCustom.fromSettings(gc = null, pause = "-5", parallelRefProc = true)
+        assertEquals(0, negative.pauseMs)
     }
 
     @Test
     fun noCollectorOptionIsAddedWhenOneIsAlreadyPresent() {
-        listOf("-XX:+UseParallelGC", "-XX:+UseG1GC", "-XX:+UseZGC", "-XX:MaxGCPauseMillis=200").forEach { existing ->
+        listOf(
+            "-XX:+UseParallelGC",
+            "-XX:+UseG1GC",
+            "-XX:+UseZGC",
+            "-XX:MaxGCPauseMillis=200",
+            "-XX:-ParallelRefProcEnabled"
+        ).forEach { existing ->
             val args = baseArgs().apply { add(existing) }
-            RkbPerf.apply(args, RkbPerfProfile.LowEnd, 3072, serverVm = true)
-            assertFalse("must not add Serial next to $existing", args.contains("-XX:+UseSerialGC"))
+            val high = RkbPerf.apply(args, RkbPerfProfile.HighFps, serverVm = true)
+            assertTrue("High FPS must not add anything next to $existing", high.isEmpty())
+
             val args2 = baseArgs().apply { add(existing) }
-            RkbPerf.apply(args2, RkbPerfProfile.MaxFps, 3072, serverVm = true)
-            assertTrue("MaxFps must not add a second collector next to $existing", args2.count { it.startsWith("-XX:+Use") && it.endsWith("GC") } <= 1)
+            val added = RkbPerf.apply(args2, RkbPerfProfile.Maximum, serverVm = true)
+            assertTrue("Maximum must not add anything next to $existing", added.isEmpty())
         }
     }
 
     @Test
     fun clientVmGetsNoCollectorOptions() {
         val args = baseArgs()
-        RkbPerf.apply(args, RkbPerfProfile.MaxFps, 3072, serverVm = false)
+        RkbPerf.apply(args, RkbPerfProfile.HighFps, serverVm = false)
         assertFalse(args.any { it.contains("GC") })
+        val customArgs = baseArgs()
+        RkbPerf.apply(customArgs, RkbPerfProfile.Custom, serverVm = false, custom = RkbPerfCustom())
+        assertFalse(customArgs.any { it.contains("GC") })
     }
 
     @Test
     fun recommendationMatchesDeviceClass() {
         fun dev(ram: Int, cores: Int) = RkbDeviceInfo(cores, ram, 34, "arm64-v8a", null, null)
-        assertEquals(RkbPerfProfile.LowEnd, RkbPerf.recommended(dev(3800, 8)))
-        assertEquals(RkbPerfProfile.LowEnd, RkbPerf.recommended(dev(8000, 4)))
+        assertEquals(RkbPerfProfile.Balanced, RkbPerf.recommended(dev(3800, 8)))
+        assertEquals(RkbPerfProfile.Balanced, RkbPerf.recommended(dev(8000, 4)))
         assertEquals(RkbPerfProfile.Balanced, RkbPerf.recommended(dev(6000, 8)))
-        assertEquals(RkbPerfProfile.MaxFps, RkbPerf.recommended(dev(12000, 8)))
+        assertEquals(RkbPerfProfile.HighFps, RkbPerf.recommended(dev(12000, 8)))
     }
 
     @Test
-    fun unknownProfileIdFallsBackToBalanced() {
+    fun unknownProfileIdFallsBackToBalancedAndLegacyIdsAreMapped() {
         assertEquals(RkbPerfProfile.Balanced, RkbPerfProfile.fromId("nonsense"))
         assertEquals(RkbPerfProfile.Balanced, RkbPerfProfile.fromId(null))
+        assertEquals(RkbPerfProfile.HighFps, RkbPerfProfile.fromId("max_fps"))
+        assertEquals(RkbPerfProfile.Balanced, RkbPerfProfile.fromId("low_end"))
         RkbPerfProfile.entries.forEach { assertEquals(it, RkbPerfProfile.fromId(it.id)) }
     }
 }
@@ -149,15 +201,15 @@ class RkbPerfGuardTest {
     @Test
     fun markerLeftBehindIsReportedOnceThenCleared() {
         val dir = tmp()
-        RkbPerfGuard.markPending(dir, "max_fps")
-        assertEquals("max_fps", RkbPerfGuard.previousLaunchFailed(dir))
+        RkbPerfGuard.markPending(dir, "high_fps")
+        assertEquals("high_fps", RkbPerfGuard.previousLaunchFailed(dir))
         assertNull(RkbPerfGuard.previousLaunchFailed(dir))
     }
 
     @Test
     fun clearedMarkerMeansTheLaunchWorked() {
         val dir = tmp()
-        RkbPerfGuard.markPending(dir, "low_end")
+        RkbPerfGuard.markPending(dir, "custom")
         RkbPerfGuard.clearPending(dir)
         assertNull(RkbPerfGuard.previousLaunchFailed(dir))
     }

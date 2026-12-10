@@ -137,6 +137,9 @@ private fun RkbProfileSection() {
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+    if (selected == RkbPerfProfile.Custom) {
+        RkbCustomProfileSection()
+    }
     Text("Renderer suggestion", style = MaterialTheme.typography.titleSmall)
     Text(
         (advice.tryFirst?.let { "Test first: $it" + if (advice.alsoTry.isEmpty()) "" else ". Then: " + advice.alsoTry.joinToString(", ") }
@@ -191,4 +194,78 @@ private fun RkbProfileSection() {
         )
         OutlinedButton(onClick = { RkbSessionStats.clear(); refresh++ }) { Text("Clear measured sessions") }
     }
+}
+
+/**
+ * Controls for the Custom performance profile. The values are independent settings, so switching to
+ * another profile and back keeps them. Only options with a real JVM effect are exposed here.
+ */
+@Composable
+private fun RkbCustomProfileSection() {
+    Text("Custom Java options (applied on the next game start)", style = MaterialTheme.typography.titleSmall)
+    Text(
+        "Stored separately from the selected profile. The launcher does not add any of these when your own " +
+            "JVM arguments already choose a collector.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    Text("Garbage collector", style = MaterialTheme.typography.labelLarge)
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        listOf(
+            "none" to "JVM default",
+            "g1" to "G1",
+            "serial" to "Serial",
+            "parallel" to "Parallel"
+        ).forEach { (id, label) ->
+            FilterChip(
+                selected = AllSettings.rkbPerfCustomGc.state == id,
+                onClick = { AllSettings.rkbPerfCustomGc.save(id) },
+                label = { Text(label) }
+            )
+        }
+    }
+
+    Text("G1 pause target (G1 only)", style = MaterialTheme.typography.labelLarge)
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        listOf(
+            "0" to "JVM default",
+            "30" to "30 ms",
+            "50" to "50 ms",
+            "100" to "100 ms"
+        ).forEach { (id, label) ->
+            FilterChip(
+                selected = AllSettings.rkbPerfCustomPause.state == id,
+                onClick = { AllSettings.rkbPerfCustomPause.save(id) },
+                label = { Text(label) }
+            )
+        }
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        TitleAndSummary(
+            modifier = Modifier.weight(1f),
+            title = "Parallel reference processing",
+            summary = "Adds -XX:+ParallelRefProcEnabled together with G1. Leave it on unless it makes your device unstable."
+        )
+        Switch(
+            checked = AllSettings.rkbPerfCustomRefProc.state,
+            onCheckedChange = { AllSettings.rkbPerfCustomRefProc.save(it) }
+        )
+    }
+
+    Text(
+        "Memory is still controlled by the existing RAM allocation setting; the Custom profile never changes it.",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }

@@ -134,8 +134,14 @@ object AllSettings : SettingsRegistry() {
 
     /** RKB: skip re-hashing game files whose size/mtime are unchanged since their last successful verification. */
     val rkbFastVerify = boolSetting("rkbFastVerify", true)
-    /** RKB performance profile id: "balanced" (default, unchanged behaviour), "max_fps" or "low_end". */
+    /** RKB performance profile id: "balanced" (default, unchanged behaviour), "high_fps", "maximum" or "custom". */
     val rkbPerfProfile = stringSetting("rkbPerfProfile", "balanced")
+    /** RKB Custom profile: garbage collector choice: "none", "g1", "serial" or "parallel". */
+    val rkbPerfCustomGc = stringSetting("rkbPerfCustomGc", "g1")
+    /** RKB Custom profile: G1 max GC pause target in ms; "0" leaves the JVM default. */
+    val rkbPerfCustomPause = stringSetting("rkbPerfCustomPause", "50")
+    /** RKB Custom profile: enable parallel reference processing with G1. */
+    val rkbPerfCustomRefProc = boolSetting("rkbPerfCustomRefProc", true)
 
     /**
      * 版本自定义信息

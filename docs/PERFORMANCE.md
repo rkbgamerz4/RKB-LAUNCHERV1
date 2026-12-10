@@ -5,20 +5,25 @@ Nothing here is claimed to be faster until you measure it on your own device.
 ## Profiles (Settings > Launcher > Performance)
 | Profile | Extra Java options | Notes |
 |---|---|---|
-| Balanced (default) | none | Exactly the launcher's previous behaviour. |
-| Ultra quality (id `max_fps`) | `-XX:+UseG1GC -XX:MaxGCPauseMillis=50` | Heap start stays equal to the max (no heap-resize pauses). |
-| Low-end / Extreme performance (id `low_end`) | `-Xms = max(512 MB, half of Xmx)` (only if Xmx >= 1 GB), `-XX:+UseSerialGC` | Less memory committed up front, fewer GC threads. |
+| Balanced (default, id `balanced`) | none | Exactly the launcher's previous behaviour. |
+| High FPS (id `high_fps`) | `-XX:+UseG1GC -XX:MaxGCPauseMillis=50` | G1 with a 50 ms pause target; the heap is unchanged. |
+| Maximum performance (id `maximum`) | `-XX:+UseG1GC -XX:MaxGCPauseMillis=30 -XX:+ParallelRefProcEnabled` | G1 with a tighter pause target plus parallel reference processing; the heap is unchanged. |
+| Custom (id `custom`) | only the options chosen in the card | Collector (`JVM default` / G1 / Serial / Parallel), G1 pause target and parallel reference processing, stored as independent settings. |
 
 Safety rules (enforced in code and unit-tested):
-- `-Xmx` (the RAM setting) is never changed.
-- Collector options are added only on a "server" JVM, and only if no `-XX:+Use...GC` / `MaxGCPauseMillis` option is already present
-  (two collectors make the JVM refuse to start).
-- The profile is opt-in; an unknown/missing value falls back to Balanced.
+- `-Xmx` (the RAM setting) is never changed by a profile. Memory allocation remains the existing RAM setting; the Custom profile
+  does not duplicate it.
+- Collector options are added only on a "server" JVM, and only if no collector or GC tuning
+  (`-XX:+Use...GC`, `-XX:MaxGCPauseMillis`, `-XX:[+-]ParallelRefProcEnabled`) is already present in the user's JVM arguments
+  (two collectors make the JVM refuse to start, and explicit user choices are never overridden).
+- The profile is opt-in; an unknown/missing value falls back to Balanced. Legacy ids `max_fps` and `low_end` are mapped to
+  High FPS and Balanced so an upgrade does not lose the user's choice.
 - The launcher suggests a profile from RAM and core count but never switches automatically.
 - Startup safety net: before a non-Balanced launch a marker file is written and removed as soon as Minecraft writes its first
   log line. If it is still there at the next launch (the JVM rejected an option, or the game was closed before logging anything),
   the launcher returns to Balanced and logs a warning.
 - Balanced adds nothing to the Java arguments (the code path returns before any profile logic runs).
+- Custom choices are persisted independently, so switching to another profile and back keeps them.
 
 ## What is measured (automatically, on the device)
 - PLAY -> "Minecraft started" and PLAY -> "sound engine started" (a startup proxy), detected from Minecraft's log text.

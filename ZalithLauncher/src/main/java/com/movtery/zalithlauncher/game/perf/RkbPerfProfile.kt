@@ -2,14 +2,14 @@
  * RKB LAUNCHER - performance profiles (opt-in) and device detection.
  *
  * Design rules:
- *  - BALANCED is exactly the launcher's previous behaviour (no extra JVM arguments). It is the default,
- *    so nothing changes for anyone until they choose another profile.
- *  - The other profiles only use standard HotSpot options (-XX:+UseG1GC, -XX:MaxGCPauseMillis,
- *    -XX:+UseSerialGC) and the heap-start size, and only on a "server" JVM. They never add an option
- *    when the user's or the game's own arguments already choose a collector (two collectors make the JVM refuse to start),
- *    and they never touch -Xmx (the user's RAM setting) or any world data.
- *  - These are NOT claimed to be faster. Use the session statistics (RkbSessionStats) to compare
- *    profiles on your own device.
+ *  - BALANCED is the launcher's previous behaviour (no extra JVM arguments) and the default, so nothing
+ *    changes for anyone until they choose another profile.
+ *  - The other profiles only use standard HotSpot options that exist on the "server" JVM (G1, Serial,
+ *    Parallel and their documented tuning flags). They are never added on a client-only JVM.
+ *  - Nothing is added when the user's own JVM arguments already choose a collector or tune the GC:
+ *    two collectors make the JVM refuse to start and explicit user choices must not be overridden.
+ *  - -Xms / -Xmx are owned by the existing RAM allocation setting and are never changed here.
+ *  - None of this is claimed to be faster. Compare the measured sessions (RkbSessionStats) on the device.
  */
 package com.movtery.zalithlauncher.game.perf
 
@@ -23,32 +23,84 @@ enum class RkbPerfProfile(
     val id: String,
     val label: String,
     val summary: String,
-    /** Aspirational only. Never a promise: real numbers come from the measured sessions. */
+    /** Exactly what this profile adds (or that it adds nothing). Never a promise of a frame rate. */
     val target: String,
     /** Advice for Minecraft's own video settings. The launcher NEVER changes these. */
     val suggestions: List<String>
 ) {
-    MaxFps(
-        "max_fps", "Ultra quality",
-        "Fixed-size heap (like Balanced) with the G1 collector and a 50 ms pause target: smoother frame times while you keep high visual settings. Best on 6 GB+ RAM and 8+ cores.",
-        "Aspirational target: about 150-200 FPS (not guaranteed).",
-        listOf("Keep your own visual settings.", "Use the renderer suggested below and check the 1% low, not only the average.")
-    ),
     Balanced(
         "balanced", "Balanced",
-        "The launcher's normal settings. No extra Java options.",
-        "Aspirational target: about 250-300 FPS (not guaranteed).",
-        listOf("Render distance around 10-12 chunks, simulation distance 8-10.", "Leave graphics on Fancy unless the 1% low is poor.")
+        "The launcher's normal configuration. No extra Java options, so compatibility and stability are unchanged.",
+        "Adds no JVM options.",
+        listOf("Use the renderer that is stable on this device.", "Compare the measured sessions below instead of assuming a profile is faster.")
     ),
-    LowEnd(
-        "low_end", "Low-end / Extreme performance",
-        "Smaller starting heap and the Serial collector: lower memory use and fewer background GC threads competing with the game. Best on 4 GB RAM or fewer than 8 cores.",
-        "Aspirational target: about 400 FPS (not guaranteed).",
-        listOf("Render distance 6-8 chunks, simulation distance 5.", "Graphics Fast, smooth lighting off, entity shadows off, fewer particles.")
+    HighFps(
+        "high_fps", "High FPS",
+        "G1 collector with a 50 ms pause target on the server JVM. Aims at steadier frame times without changing the heap.",
+        "Adds: -XX:+UseG1GC -XX:MaxGCPauseMillis=50",
+        listOf("Keep the renderer that already works well.", "Lower render distance a little if the 1% low is poor.")
+    ),
+    Maximum(
+        "maximum", "Maximum performance",
+        "G1 with a 30 ms pause target plus parallel reference processing on the server JVM: the most aggressive safe GC tuning this runtime supports. The heap is not changed.",
+        "Adds: -XX:+UseG1GC -XX:MaxGCPauseMillis=30 -XX:+ParallelRefProcEnabled",
+        listOf("Try High FPS first on 6 GB devices.", "Check the measured sessions: switch back if the 1% low gets worse.")
+    ),
+    Custom(
+        "custom", "Custom",
+        "Choose the garbage collector, the G1 pause target and reference processing yourself. The choices are stored independently and persist across restarts and versions.",
+        "Adds only the options you select below, and only when your own JVM arguments do not already choose a collector.",
+        listOf("Leave the collector on \"JVM default\" for maximum compatibility.", "Compare the measured sessions below after each change.")
     );
 
     companion object {
-        fun fromId(id: String?): RkbPerfProfile = entries.firstOrNull { it.id == id } ?: Balanced
+        fun fromId(id: String?): RkbPerfProfile = when (id) {
+            // Legacy ids from earlier builds; keep the closest new profile so nothing is lost on upgrade.
+            "max_fps" -> HighFps
+            "low_end" -> Balanced
+            else -> entries.firstOrNull { it.id == id } ?: Balanced
+        }
+    }
+}
+
+/**
+ * The user-selectable part of the [RkbPerfProfile.Custom] profile.
+ * Stored in independent settings so it survives profile changes and restarts.
+ */
+data class RkbPerfCustom(
+    /** One of [GC_NONE], [GC_G1], [GC_SERIAL] or [GC_PARALLEL]. */
+    val gc: String = "g1",
+    /** G1 pause target in milliseconds; 0 means "leave the JVM default". Ignored for other collectors. */
+    val pauseMs: Int = 50,
+    /** Adds -XX:+ParallelRefProcEnabled with G1 when true. */
+    val parallelRefProc: Boolean = true
+) {
+    fun args(): List<String> = when (gc) {
+        GC_G1 -> buildList {
+            add("-XX:+UseG1GC")
+            if (pauseMs > 0) add("-XX:MaxGCPauseMillis=${pauseMs.coerceIn(10, 500)}")
+            if (parallelRefProc) add("-XX:+ParallelRefProcEnabled")
+        }
+        GC_SERIAL -> listOf("-XX:+UseSerialGC")
+        GC_PARALLEL -> listOf("-XX:+UseParallelGC")
+        else -> emptyList()
+    }
+
+    companion object {
+        const val GC_NONE = "none"
+        const val GC_G1 = "g1"
+        const val GC_SERIAL = "serial"
+        const val GC_PARALLEL = "parallel"
+
+        val GC_CHOICES = listOf(GC_NONE, GC_G1, GC_SERIAL, GC_PARALLEL)
+
+        /** Builds the configuration from persisted settings, tolerating anything malformed. */
+        fun fromSettings(gc: String?, pause: String?, parallelRefProc: Boolean): RkbPerfCustom =
+            RkbPerfCustom(
+                gc = gc?.takeIf { it in GC_CHOICES } ?: GC_G1,
+                pauseMs = pause?.toIntOrNull()?.coerceIn(0, 500) ?: 50,
+                parallelRefProc = parallelRefProc
+            )
     }
 }
 
@@ -82,44 +134,43 @@ object RkbPerf {
 
     /** Suggestion shown to the user; never applied automatically. */
     fun recommended(info: RkbDeviceInfo): RkbPerfProfile = when {
-        info.totalRamMb in 1..4500 || info.cores <= 4 -> RkbPerfProfile.LowEnd
-        info.totalRamMb >= 7000 && info.cores >= 8 -> RkbPerfProfile.MaxFps
+        info.totalRamMb in 1..4500 || info.cores <= 4 -> RkbPerfProfile.Balanced
+        info.totalRamMb >= 7000 && info.cores >= 8 -> RkbPerfProfile.HighFps
         else -> RkbPerfProfile.Balanced
     }
 
     private val GC_SELECTOR = Regex("^-XX:[+-]Use\\w*GC$")
+    private val GC_TUNING = Regex("^-XX:(MaxGCPauseMillis|[+-]ParallelRefProcEnabled).*$")
 
-    /** True when some argument already picks a garbage collector (adding another would stop the JVM from starting). */
+    /**
+     * True when some argument already chooses a collector or tunes the GC. Adding another collector would
+     * stop the JVM from starting, and we must never override an explicit user choice.
+     */
     fun hasCollectorChoice(args: List<String>): Boolean =
-        args.any { GC_SELECTOR.matches(it) || it.startsWith("-XX:MaxGCPauseMillis") }
+        args.any { GC_SELECTOR.matches(it) || GC_TUNING.matches(it) }
 
     /**
      * Applies [profile] to the final JVM argument list. Pure function (unit tested).
-     * Returns the list of arguments that were added/changed, for logging and statistics.
+     * Returns the list of arguments that were added, for logging and statistics.
      */
-    fun apply(args: MutableList<String>, profile: RkbPerfProfile, xmxMb: Int, serverVm: Boolean): List<String> {
+    fun apply(
+        args: MutableList<String>,
+        profile: RkbPerfProfile,
+        serverVm: Boolean,
+        custom: RkbPerfCustom = RkbPerfCustom()
+    ): List<String> {
         if (profile == RkbPerfProfile.Balanced) return emptyList()
-        val changes = mutableListOf<String>()
+        if (!serverVm) return emptyList()
+        if (hasCollectorChoice(args)) return emptyList()
 
-        if (profile == RkbPerfProfile.LowEnd && xmxMb >= 1024) {
-            // start smaller than the maximum; never below 512 MB, never above the maximum
-            val xms = (xmxMb / 2).coerceIn(512, xmxMb)
-            if (args.removeIf { it.startsWith("-Xms") }) {
-                args.add("-Xms${xms}M")
-                changes += "-Xms${xms}M"
-            }
+        val flags = when (profile) {
+            RkbPerfProfile.HighFps -> listOf("-XX:+UseG1GC", "-XX:MaxGCPauseMillis=50")
+            RkbPerfProfile.Maximum -> listOf("-XX:+UseG1GC", "-XX:MaxGCPauseMillis=30", "-XX:+ParallelRefProcEnabled")
+            RkbPerfProfile.Custom -> custom.args()
+            RkbPerfProfile.Balanced -> emptyList()
         }
-
-        if (serverVm && !hasCollectorChoice(args)) {
-            val gcArgs = when (profile) {
-                RkbPerfProfile.MaxFps -> listOf("-XX:+UseG1GC", "-XX:MaxGCPauseMillis=50")
-                RkbPerfProfile.LowEnd -> listOf("-XX:+UseSerialGC")
-                RkbPerfProfile.Balanced -> emptyList()
-            }
-            args.addAll(gcArgs)
-            changes += gcArgs
-        }
-        return changes
+        if (flags.isNotEmpty()) args.addAll(flags)
+        return flags
     }
 }
 
