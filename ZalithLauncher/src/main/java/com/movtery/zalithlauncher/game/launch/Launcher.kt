@@ -202,6 +202,8 @@ abstract class Launcher(
         ZLBridge.initializeGameExitHook()
         ZLBridge.chdir(chdir())
 
+        // RKB: records the exact boundary between launcher work and Minecraft work for the session timer.
+        com.movtery.zalithlauncher.game.perf.RkbSessionStats.markJvmStart()
         val exitCode = VMLauncher.launchJVM(args.toTypedArray())
         LoggerBridge.append("Java Exit code: $exitCode")
         return exitCode

@@ -168,9 +168,14 @@ private fun RkbProfileSection() {
         sessions.forEach { s ->
             Text(
                 RkbPerfProfile.fromId(s.profile).label + " \u2022 " + s.version + " \u2022 " + s.xmxMb + " MB heap" +
-                    "\nPLAY to Minecraft start: " + fmtMs(s.toGameMainMs) +
-                    "  |  to sound engine (startup proxy): " + fmtMs(s.toSoundReadyMs) +
-                    "\nLast singleplayer world load: " + fmtMs(s.lastWorldLoadMs) +
+                    "\nPLAY \u2192 JVM start (launcher work): " + fmtMs(s.playToJvmMs) +
+                    "  |  JVM \u2192 sound engine (startup proxy): " + fmtMs(s.jvmToMenuMs) +
+                    "\nWorld start \u2192 generated: " + fmtMs(s.worldGenMs) +
+                    "  |  generated \u2192 local player joined: " + fmtMs(s.worldJoinMs) +
+                    "\nWorld start \u2192 playable (singleplayer): " + fmtMs(s.lastWorldLoadMs) +
+                    "  |  PLAY \u2192 playable: " + fmtMs(s.totalToWorldMs) +
+                    "\nPLAY \u2192 \"Setting user\" (main-menu proxy): " + fmtMs(s.toGameMainMs) +
+                    "  |  \u2192 sound engine: " + fmtMs(s.toSoundReadyMs) +
                     "\nFPS avg " + (s.avgFps?.toString() ?: "n/a") + ", low " + (s.lowFps?.toString() ?: "n/a") +
                     ", max " + (s.maxFps?.toString() ?: "n/a") + " over " + s.fpsSeconds + " s" +
                     "  |  peak thermal: " + thermalName(s.maxThermal) +
@@ -186,7 +191,10 @@ private fun RkbProfileSection() {
             )
         }
         Text(
-            "Milestones are read from Minecraft's log text and can be missing on some versions. " +
+            "Timing boundaries: PLAY is the button press; JVM start is written right before the native JVM is created, " +
+                "so the first line is launcher work and the rest is Minecraft's. World timings start at the integrated server " +
+                "line (they exclude the in-game world-select click) and end when the local player joins; the client still loads " +
+                "terrain after that. Milestones are read from Minecraft's log text and can be missing on some versions. " +
                 "Joining a remote server is not measured (the log has no reliable marker for it). " +
                 "The first \"low\" is the 5th percentile of per-second FPS; the frame-pacing line is measured per frame (1% low = FPS at the 99th-percentile frame time).",
             style = MaterialTheme.typography.labelSmall,

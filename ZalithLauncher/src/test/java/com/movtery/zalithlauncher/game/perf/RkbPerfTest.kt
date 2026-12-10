@@ -152,6 +152,23 @@ class RkbLogMilestonesTest {
     }
 
     @Test
+    fun recognisesTheIntegratedServerCompletionLine() {
+        // 1.13+ format, with the logger segment
+        assertEquals(
+            RkbMilestone.WorldGenDone,
+            RkbLogMilestones.match("[12:00:20] [Server thread/INFO] [minecraft/MinecraftServer]: Done (8.421s)! For help, type \"help\"")
+        )
+        // older format, without the logger segment
+        assertEquals(
+            RkbMilestone.WorldGenDone,
+            RkbLogMilestones.match("[12:00:20] [Server thread/INFO]: Done (8.421s)! For help, type \"help\"")
+        )
+        // "Done (...)" is only a world milestone on the integrated server thread
+        assertNull(RkbLogMilestones.match("[Render thread/INFO]: Done (0.1s)"))
+        assertNull(RkbLogMilestones.match("[Server thread/INFO] [mod/Foo]: Done (0.1s)"))
+    }
+
+    @Test
     fun recipesAndRemoteConnectionsAreNotTreatedAsAJoin() {
         assertNull(RkbLogMilestones.match("[Render thread/INFO]: Loaded 1344 recipes"))
         assertNull(RkbLogMilestones.match("[Render thread/INFO]: Connecting to play.example.net, 25565"))

@@ -529,10 +529,29 @@ private fun setRendererEnv(envMap: MutableMap<String, String>, version: Version)
 
     if (renderer != GL4ESRenderer && renderer != NGGL4ESRenderer) {
         envMap["MESA_LOADER_DRIVER_OVERRIDE"] = "zink"
-        envMap["MESA_GLSL_CACHE_DIR"] = PathManager.DIR_CACHE.absolutePath
+        // RKB: keep Mesa's shader cache out of cacheDir. Android can evict cacheDir under storage pressure
+        // (and the built-in file manager exposes it), which makes Zink recompile every shader on the next
+        // world load - the largest launcher-controllable part of a slow world load. filesDir is not evicted.
+        // Only files that already set a cache location (renderer plugin / version config) are left alone.
+        val shaderCacheDir = File(PathManager.DIR_FILES_PRIVATE, "shadercache")
+        if (shaderCacheDir.ensureDirectorySilently()) {
+            fun setDefault(key: String, value: String) {
+                if (!envMap.containsKey(key)) envMap[key] = value
+            }
+            // Mesa 22+ reads MESA_SHADER_CACHE_DIR; older builds read the MESA_GLSL_* names.
+            setDefault("MESA_SHADER_CACHE_DIR", shaderCacheDir.absolutePath)
+            setDefault("MESA_GLSL_CACHE_DIR", shaderCacheDir.absolutePath)
+            setDefault("MESA_SHADER_CACHE_MAX_SIZE", "1G")
+            setDefault("MESA_GLSL_CACHE_MAX_SIZE", "1G")
+            // Mesa 23.1+: one append-only file instead of thousands of small cache files.
+            setDefault("MESA_DISK_CACHE_SINGLE_FILE", "1")
+        }
         envMap["MESA_GL_VERSION_OVERRIDE"] = "4.6"
         envMap["MESA_GLSL_VERSION_OVERRIDE"] = "460"
-        envMap["force_glsl_extensions_warn"] = "true"
+        // Extension warnings make Mesa print a line per shader directive during the first compile.
+        // On a phone that is a lot of logcat I/O in the middle of world loading, so only enable it
+        // when the user explicitly turned on shader logging.
+        if (AllSettings.dumpShaders.getValue()) envMap["force_glsl_extensions_warn"] = "true"
         envMap["allow_higher_compat_version"] = "true"
         envMap["allow_glsl_extension_directive_midshader"] = "true"
         envMap["LIB_MESA_NAME"] = getRendererLibrary() ?: "null"

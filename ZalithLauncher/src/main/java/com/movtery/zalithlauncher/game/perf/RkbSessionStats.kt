@@ -7,7 +7,13 @@
  *  - Startup / world-load milestones are read from Minecraft's own log text. They are PROXIES and only
  *    the ones listed in [RkbLogMilestones] are used; anything not observed is stored empty and shown as
  *    "not detected". Remote-server joins cannot be detected reliably from the client log, so they are NOT measured.
- *  - The PLAY timestamp is consumed (deleted) when a session starts, so an old value can never be reused.
+ *  - Phase boundaries are kept separate so launcher work is never confused with Minecraft work:
+ *      PLAY -> JVM start   = launcher pre-launch work, written right before the native JVM call
+ *      JVM start -> sound  = Minecraft class loading / resource reload (main-menu proxy)
+ *      world start -> generated -> joined = the world load itself
+ *      PLAY -> joined      = total
+ *  - The PLAY and JVM timestamps are consumed (deleted) as soon as they are read, and a JVM timestamp left over
+ *    from a failed launch is deleted at session start, so an old value can never be reused.
  *  - State is saved every 5 s, atomically (temp file + rename), and synchronously from [stop].
  */
 package com.movtery.zalithlauncher.game.perf
@@ -26,7 +32,7 @@ import org.lwjgl.glfw.CallbackBridge
 import java.io.File
 import java.io.RandomAccessFile
 
-enum class RkbMilestone { GameMain, SoundReady, WorldLoadStart, WorldLoadDone }
+enum class RkbMilestone { GameMain, SoundReady, WorldLoadStart, WorldGenDone, WorldLoadDone }
 
 /** Pure log-text matching (unit tested). */
 object RkbLogMilestones {
@@ -37,13 +43,19 @@ object RkbLogMilestones {
 
     /**
      * Conservative milestones:
-     *  - WorldLoadStart/Done are ONLY the integrated (singleplayer) server: its start line, and the player login line whose
-     *    address is a local channel ("[local:..."). A remote server join has no equivalent client-side line, so it is not measured.
+     *  - WorldLoadStart/GenDone/Done are ONLY the integrated (singleplayer) server: its start line, the
+     *    "[Server thread/INFO]: Done (" line once world generation finished, and the player login line whose
+     *    address is a local channel ("[local:..."). A remote server join has no equivalent client-side line,
+     *    so it is not measured.
      */
     fun match(line: String): RkbMilestone? = when {
         line.contains("Setting user:") -> RkbMilestone.GameMain
         line.contains("Sound engine started") || line.contains("OpenAL initialized") -> RkbMilestone.SoundReady
         line.contains("Starting integrated minecraft server version") -> RkbMilestone.WorldLoadStart
+        // 1.13+ logs put a logger segment between the thread and the message
+        // ("[Server thread/INFO] [minecraft/MinecraftServer]: Done (12.3s)! ..."), older ones do not.
+        line.contains("[Server thread/INFO]") && line.contains("Done (") && line.contains("! For help") ->
+            RkbMilestone.WorldGenDone
         line.contains("logged in with entity id") && line.contains("[local:") -> RkbMilestone.WorldLoadDone
         else -> null
     }
@@ -83,7 +95,17 @@ object RkbSessionStats {
         /** Peak resident memory of the game process in MB (null when not measured). */
         val peakRssMb: Long? = null,
         /** Display refresh rate during the session (null when unknown). */
-        val refreshHz: Float? = null
+        val refreshHz: Float? = null,
+        /** PLAY -> native JVM start: all launcher-side pre-launch work (null when not measured). */
+        val playToJvmMs: Long? = null,
+        /** JVM start -> sound engine started: Minecraft startup proxy (null when not measured). */
+        val jvmToMenuMs: Long? = null,
+        /** Integrated server start -> world generated ("[Server thread/INFO]: Done ("). */
+        val worldGenMs: Long? = null,
+        /** World generated -> local player joined (client terrain load happens after this). */
+        val worldJoinMs: Long? = null,
+        /** PLAY -> local player joined: total time to a playable singleplayer world. */
+        val totalToWorldMs: Long? = null
     )
 
     /** Mutable state of the running session; every access is synchronized on the instance. */
@@ -93,7 +115,14 @@ object RkbSessionStats {
         var peakRssKb = 0L
         var gameMain: Long? = null
         var soundReady: Long? = null
+        var jvmStartedAt: Long? = null
+        var playToJvm: Long? = null
+        var jvmToMenu: Long? = null
         var worldStartAt: Long? = null
+        var genDoneAt: Long? = null
+        var worldGen: Long? = null
+        var worldJoin: Long? = null
+        var totalToWorld: Long? = null
         var lastWorldLoad: Long? = null
         var maxThermal: Int? = null
         val fps = ArrayList<Int>()
@@ -114,10 +143,26 @@ object RkbSessionStats {
     private fun dir() = PathManager.DIR_FILES_PRIVATE
     private fun statsFile() = File(dir(), "rkb_sessions.tsv")
     private fun pressFile() = File(dir(), "rkb_launch_press.txt")
+    private fun jvmStartFile() = File(dir(), "rkb_jvm_start.txt")
 
     /** Called when PLAY is pressed (launcher side). */
     fun markPlayPressed() {
         runCatching { pressFile().writeText(System.currentTimeMillis().toString()) }
+    }
+
+    /**
+     * Called immediately before the native JVM is created (launcher side), so the boundary between
+     * launcher work and Minecraft work is exact instead of guessed.
+     */
+    fun markJvmStart() {
+        runCatching { jvmStartFile().writeText(System.currentTimeMillis().toString()) }
+    }
+
+    /** Reads and deletes the JVM timestamp so it can never be attached to a later session. */
+    private fun takeJvmStartTime(now: Long): Long? {
+        val raw = runCatching { jvmStartFile().takeIf { it.exists() }?.readText()?.trim()?.toLongOrNull() }.getOrNull()
+        runCatching { jvmStartFile().delete() }
+        return RkbLogMilestones.usablePressTime(raw, now)
     }
 
     /** Reads the PLAY timestamp once and deletes it, so it can never affect a later measurement. */
@@ -136,6 +181,8 @@ object RkbSessionStats {
     fun start(appContext: Context, logFile: File) {
         runCatching {
             stop()
+            // A timestamp left over from a launch that never reached the JVM must not be reused.
+            runCatching { jvmStartFile().delete() }
             context = appContext.applicationContext
             val now = System.currentTimeMillis()
             val l = Live(now, takePressTime(now), RkbDeviceProbe.refreshRateHz(appContext))
@@ -174,6 +221,14 @@ object RkbSessionStats {
                                 minecraftSeen = true
                                 // The JVM accepted its options and Minecraft is logging: the profile launch worked.
                                 RkbPerfGuard.clearPending(dir())
+                                // PLAY -> JVM start is launcher work; everything after it is Minecraft's.
+                                synchronized(l) {
+                                    val jvmStart = takeJvmStartTime(now)
+                                    l.jvmStartedAt = jvmStart
+                                    if (jvmStart != null && l.pressedAt != null) {
+                                        l.playToJvm = (jvmStart - l.pressedAt).coerceAtLeast(0)
+                                    }
+                                }
                             }
                             handleLine(l, line, now)
                             nl = partial.indexOf("\n")
@@ -208,11 +263,29 @@ object RkbSessionStats {
         val m = RkbLogMilestones.match(line) ?: return
         synchronized(l) {
             val pressed = l.pressedAt
+            val jvmStart = l.jvmStartedAt
             when (m) {
                 RkbMilestone.GameMain -> if (l.gameMain == null && pressed != null) l.gameMain = now - pressed
-                RkbMilestone.SoundReady -> if (l.soundReady == null && pressed != null) l.soundReady = now - pressed
-                RkbMilestone.WorldLoadStart -> l.worldStartAt = now
-                RkbMilestone.WorldLoadDone -> l.worldStartAt?.let { l.lastWorldLoad = now - it; l.worldStartAt = null }
+                RkbMilestone.SoundReady -> {
+                    if (l.soundReady == null && pressed != null) l.soundReady = now - pressed
+                    if (l.jvmToMenu == null && jvmStart != null) l.jvmToMenu = (now - jvmStart).coerceAtLeast(0)
+                }
+                RkbMilestone.WorldLoadStart -> {
+                    l.worldStartAt = now
+                    l.genDoneAt = null
+                    l.worldGen = null
+                    l.worldJoin = null
+                }
+                RkbMilestone.WorldGenDone -> l.worldStartAt?.let { start ->
+                    l.genDoneAt = now
+                    l.worldGen = now - start
+                }
+                RkbMilestone.WorldLoadDone -> l.worldStartAt?.let { start ->
+                    l.lastWorldLoad = now - start
+                    l.worldJoin = l.genDoneAt?.let { (now - it).coerceAtLeast(0) }
+                    if (pressed != null) l.totalToWorld = now - pressed
+                    l.worldStartAt = null
+                }
             }
         }
     }
@@ -257,7 +330,9 @@ object RkbSessionStats {
                 // columns 23..25: CPU cores busy x100, peak RSS MB, refresh rate x10 (empty when not measured)
                 if (l.cpuSamples == 0) "" else Math.round(l.cpuSum / l.cpuSamples * 100),
                 if (l.peakRssKb == 0L) "" else l.peakRssKb / 1024,
-                l.refreshHz?.let { Math.round(it * 10) } ?: ""
+                l.refreshHz?.let { Math.round(it * 10) } ?: "",
+                // columns 26..30: phase boundaries (empty when not measured)
+                l.playToJvm ?: "", l.jvmToMenu ?: "", l.worldGen ?: "", l.worldJoin ?: "", l.totalToWorld ?: ""
             ).joinToString("\t")
         }
         synchronized(fileLock) {
@@ -289,7 +364,13 @@ object RkbSessionStats {
                     frame = parseFrame(p),
                     cpuCores = p.getOrNull(23)?.toLongOrNull()?.let { it / 100.0 },
                     peakRssMb = p.getOrNull(24)?.toLongOrNull(),
-                    refreshHz = p.getOrNull(25)?.toLongOrNull()?.let { it / 10f }
+                    refreshHz = p.getOrNull(25)?.toLongOrNull()?.let { it / 10f },
+                    // columns 26..30; older files simply do not have them
+                    playToJvmMs = p.getOrNull(26)?.toLongOrNull(),
+                    jvmToMenuMs = p.getOrNull(27)?.toLongOrNull(),
+                    worldGenMs = p.getOrNull(28)?.toLongOrNull(),
+                    worldJoinMs = p.getOrNull(29)?.toLongOrNull(),
+                    totalToWorldMs = p.getOrNull(30)?.toLongOrNull()
                 )
             }
         }.getOrDefault(emptyList())

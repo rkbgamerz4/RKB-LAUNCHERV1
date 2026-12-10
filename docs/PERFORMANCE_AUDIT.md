@@ -54,3 +54,34 @@ The launcher controls: JVM arguments, native environment variables, renderer cho
   G1 pause target, parallel reference processing) are stored independently and persist across restarts and versions.
   Targets are never promises; the measured session card is the source of truth. Suggested Minecraft video settings are advice only.
 - **Checked and found NOT to be a bottleneck**: the in-game FPS poll (once per second), the log pipe (the listener is attached only while the log window is open).
+
+## Update: world-loading round
+
+Layer attribution for a ~60 s world load (the launcher only controls the parts marked *launcher*):
+- *launcher* Play -> JVM start: account check, mod scan, file verification, classpath/argument building. Already overlapped and
+  hash-cached; now measured separately (new `PLAY -> JVM start` column) so it cannot be confused with Minecraft work.
+- Minecraft/Fabric JVM start -> main menu: class loading, resource index, sound engine. Not launcher code.
+- Minecraft world start -> generated: chunk generation, lighting, entity load. Not launcher code.
+- Renderer: **Zink/Mesa shader compilation on the first entry into a world**. Usually the largest single cost on mobile GPUs and
+  entirely inside the renderer. The only launcher lever is caching.
+- Client join -> playable: chunk meshes/textures. Not launcher code.
+
+Implemented:
+- **Persistent Mesa shader cache**: moved from `cacheDir` (evictable by Android and browsable/deletable in the built-in file manager)
+  to `filesDir/shadercache`; both legacy and current Mesa cache variable names are set; 1 GB cap; `MESA_DISK_CACHE_SINGLE_FILE=1`
+  where supported; existing plugin/per-version cache locations are respected via `putIfAbsent`. Does not speed the first load; it
+  keeps later loads from recompiling every shader after an eviction.
+- **`force_glsl_extensions_warn`** is now only set when shader logging is enabled (it otherwise writes a log line per shader
+  directive during the first compile, in the middle of the world load).
+- **Exact phase boundaries**: `markJvmStart()` is written immediately before the native JVM call; the session recorder stores
+  PLAY -> JVM, JVM -> sound engine, world start -> generated (`[Server thread/INFO]: Done (`), generated -> local join,
+  world start -> playable and PLAY -> playable. Stale timestamps are deleted at session start.
+
+Checked and not changed:
+- RAM allocation / `-Xmx`: owned by the user's setting; never touched by a profile or by this round.
+- `-XX:ActiveProcessorCount`: the launcher already passes the real core count; changing it would change Minecraft's worker pools.
+- `options.txt` / world data: never modified. Chunk-generation settings are the player's choice.
+- Launcher-side IO: unchanged files are already not re-hashed (`rkbFastVerify` + `VerifiedHashCache`); no per-launch re-extraction
+  of LWJGL/Java components was found (the natives directory is checked with one `isFile` and only re-unpacked when missing).
+- Not claimed: any 60 s -> 20 s improvement. Shader compilation and chunk generation happen inside Minecraft/Zink; the new
+  phase timings show which one dominates on the device.
