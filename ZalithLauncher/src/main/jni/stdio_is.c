@@ -8,6 +8,7 @@
 #include <string.h>
 #include <errno.h>
 #include <stdlib.h>
+#include <time.h>
 #include <environ/environ.h>
 
 #include "stdio_is.h"
@@ -27,12 +28,24 @@ static jmethodID logger_onEventLogged;
 static volatile jobject logListener = NULL;
 static int latestlog_fd = -1;
 
+static uint64_t monotonicMs(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t) ts.tv_sec * 1000u + (uint64_t) ts.tv_nsec / 1000000u;
+}
+
+/*
+ * RKB: never fdatasync() per line. Minecraft logs hundreds of lines while it boots; each sync on mobile
+ * storage takes milliseconds, the 64 KB log pipe fills up and Minecraft's System.out blocks, so the game
+ * waits for the log to hit the disk during startup. write() already puts the line in the page cache, which
+ * survives a process crash (only a power loss can lose the last second). The logger thread syncs at most
+ * once per second, LoggerBridge_start syncs the previous file and nominal_exit syncs the final one.
+ */
 static bool recordBuffer(char* buf, ssize_t len) {
     if (strstr(buf, "Session ID is")) return false;
     if (latestlog_fd != -1)
     {
         write(latestlog_fd, buf, len);
-        fdatasync(latestlog_fd);
     }
     return true;
 }
@@ -46,6 +59,7 @@ static void *logger_thread() {
 
     ssize_t  rsize;
     char buf[2050];
+    uint64_t lastSyncMs = monotonicMs();
 
     while ((rsize = read(pfd[0], buf, sizeof(buf)-1)) > 0)
     {
@@ -61,7 +75,16 @@ static void *logger_thread() {
             (*env)->CallVoidMethod(env, logListener, logger_onEventLogged, writeString);
             (*env)->DeleteLocalRef(env, writeString);
         }
+
+        uint64_t nowMs = monotonicMs();
+        if (nowMs - lastSyncMs >= 1000)
+        {
+            lastSyncMs = nowMs;
+            if (latestlog_fd != -1) fdatasync(latestlog_fd);
+        }
     }
+    /* pipe closed: make sure the last lines are durable before the file is reused */
+    if (latestlog_fd != -1) fdatasync(latestlog_fd);
     (*dvm)->DetachCurrentThread(dvm);
     return NULL;
 }
@@ -72,6 +95,7 @@ Java_com_movtery_zalithlauncher_bridge_LoggerBridge_start(JNIEnv *env, __attribu
     {
         int localfd = latestlog_fd;
         latestlog_fd = -1;
+        fdatasync(localfd); /* the previous run is done: flush it once before it is replaced */
         close(localfd);
     }
 
@@ -116,6 +140,8 @@ Java_com_movtery_zalithlauncher_bridge_LoggerBridge_start(JNIEnv *env, __attribu
 }
 
 _Noreturn void nominal_exit(int code, bool is_signal) {
+    /* the game is going away: flush the log once for the crash dialog */
+    if (latestlog_fd != -1) fdatasync(latestlog_fd);
     JNIEnv *env;
     jint errorCode = (*exitTrap_jvm)->GetEnv(exitTrap_jvm, (void**)&env, JNI_VERSION_1_6);
 

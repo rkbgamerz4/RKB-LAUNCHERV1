@@ -85,3 +85,40 @@ Checked and not changed:
   of LWJGL/Java components was found (the natives directory is checked with one `isFile` and only re-unpacked when missing).
 - Not claimed: any 60 s -> 20 s improvement. Shader compilation and chunk generation happen inside Minecraft/Zink; the new
   phase timings show which one dominates on the device.
+
+## Update: startup round (Play -> first visible main-menu frame)
+
+Audit result for a ~60 s Play -> title screen on the target device (MT6769, 5.6 GB RAM, Android 14):
+
+| Phase | Owner | Finding |
+|---|---|---|
+| Play -> JVM start | launcher | Account check overlaps the mod scan and verification; unchanged files are already hash-cached. The remaining work is small. Newly measured separately. |
+| JVM start -> Minecraft logging | JVM | Runtimes are extracted/checked by the existing component manager; no CDS archive exists in the repo and none is created (no clean JVM exit). |
+| Bootstrap/resource reload | Minecraft | Class loading, resource index, pack reload. Not launcher code. |
+| Renderer init | Zink/Mesa | GL context, shader compilation for the title screen. Persistent shader cache now survives Android cache eviction (previous round). |
+| Sound engine -> title screen | Minecraft | Menu construction and first presented frame. |
+| **Launcher log writer** | **launcher (fixed)** | `stdio_is.c` called `write()` + `fdatasync()` for every log line. Minecraft's stdout is a 64 KB pipe read by the logger thread; syncing each line on mobile storage slows that thread, the pipe fills and Minecraft's `System.out` blocks during startup. |
+| **Hash-cache flush** | **launcher (moved)** | `RkbLaunchTrace.preLaunchDone()` rewrote the whole verified-file cache synchronously on the Play -> JVM path. Now a daemon thread. |
+
+Implemented:
+- `jni/stdio_is.c`: no per-line sync. Lines are written to the page cache (still survives a process crash); the logger
+  thread syncs at most once per second, `LoggerBridge_start` syncs the previous file before closing it, `nominal_exit` syncs
+  the final file. Power-loss durability only loses at most the last second of log text.
+- `RkbLaunchTrace`: `VerifiedHashCache.flush()` runs on a daemon thread, so it cannot delay JVM start.
+- `VerifiedHashCache`: the cache file is loaded with a double-checked lock instead of holding the object monitor for
+  every one of the thousands of per-file checks during a launch (only the first load takes the lock).
+- Render-verified startup boundary: `rkb_fs_frame_count()` (one atomic load) + JNI `nativeFrameCount()` +
+  `RkbFrameStats.frameCount()`. The session recorder polls it every 250 ms until the sound engine and a frame are seen.
+  "First menu frame" = first presented frame at/after the sound-engine milestone. This is an actual swap, not a log line.
+- New session fields (TSV columns 31-33, append-only): `PLAY -> first frame`, `JVM start -> first frame`,
+  `PLAY -> first menu frame`. The frame baseline is reset at session start so a stale count cannot fake a frame.
+- Docs and card text updated; no layout change.
+
+Checked and not changed:
+- No JVM flags added: no CDS/AppCDS (no archive in the repo, no clean exit to dump one), no `-Xverify:none`, no
+  `TieredStopAtLevel` overrides. Profiles, RAM setting and user JVM arguments untouched.
+- No forced renderer/settings; account, instances, loaders, mods, controls, downloads, Discord RPC and crash handling untouched.
+- Mod metadata is re-read once per launch (8 workers); caching it was rejected because a stale cache can misreport enabled
+  mods, and the measured cost is small compared with JVM/Minecraft startup.
+
+Not claimed: any 60 s -> 20 s result. The new boundaries are the instrument; only device runs can show where the seconds go.

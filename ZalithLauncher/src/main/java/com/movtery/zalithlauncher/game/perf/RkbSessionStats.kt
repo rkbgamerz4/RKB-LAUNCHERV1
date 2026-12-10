@@ -10,8 +10,11 @@
  *  - Phase boundaries are kept separate so launcher work is never confused with Minecraft work:
  *      PLAY -> JVM start   = launcher pre-launch work, written right before the native JVM call
  *      JVM start -> sound  = Minecraft class loading / resource reload (main-menu proxy)
+ *      first presented frame / first frame after the sound engine = render-verified startup boundary
  *      world start -> generated -> joined = the world load itself
  *      PLAY -> joined      = total
+ *    The startup boundary is read from the native swap counter, never from a log line: a log message only
+ *    proves that some code ran, not that the title screen reached the screen.
  *  - The PLAY and JVM timestamps are consumed (deleted) as soon as they are read, and a JVM timestamp left over
  *    from a failed launch is deleted at session start, so an old value can never be reused.
  *  - State is saved every 5 s, atomically (temp file + rename), and synchronously from [stop].
@@ -105,7 +108,13 @@ object RkbSessionStats {
         /** World generated -> local player joined (client terrain load happens after this). */
         val worldJoinMs: Long? = null,
         /** PLAY -> local player joined: total time to a playable singleplayer world. */
-        val totalToWorldMs: Long? = null
+        val totalToWorldMs: Long? = null,
+        /** PLAY -> first frame actually presented by the renderer (null when not measured). */
+        val playToFirstFrameMs: Long? = null,
+        /** JVM start -> first presented frame: Minecraft's own startup (null when not measured). */
+        val jvmToFirstFrameMs: Long? = null,
+        /** PLAY -> first frame presented at/after the sound-engine milestone (main-menu proxy). */
+        val playToMenuFrameMs: Long? = null
     )
 
     /** Mutable state of the running session; every access is synchronized on the instance. */
@@ -125,6 +134,13 @@ object RkbSessionStats {
         var totalToWorld: Long? = null
         var lastWorldLoad: Long? = null
         var maxThermal: Int? = null
+        /** Frame counter value when the session started; frames at or below it are stale. */
+        var baselineFrames = 0L
+        var firstFrameAt: Long? = null
+        var menuFrameAt: Long? = null
+        var playToFirstFrame: Long? = null
+        var jvmToFirstFrame: Long? = null
+        var playToMenuFrame: Long? = null
         val fps = ArrayList<Int>()
         @Volatile var frame: RkbFrameStats.Snapshot? = null
     }
@@ -186,6 +202,10 @@ object RkbSessionStats {
             context = appContext.applicationContext
             val now = System.currentTimeMillis()
             val l = Live(now, takePressTime(now), RkbDeviceProbe.refreshRateHz(appContext))
+            // Start the frame counter from zero (when the native lib is already loaded) and remember the
+            // current value, so a stale count from a previous launch in the same process cannot fake a frame.
+            RkbFrameStats.reset()
+            synchronized(l) { l.baselineFrames = RkbFrameStats.frameCount() }
             live = l
             save(l) // an early record exists even if the game dies right away
             job = CoroutineScope(Dispatchers.IO).launch { sampleLoop(l, logFile) }
@@ -246,13 +266,36 @@ object RkbSessionStats {
                         proc.rssKb?.let { if (it > l.peakRssKb) l.peakRssKb = it }
                     }
                 }
+                // Render-verified startup boundary: a swap counter above the session baseline proves the
+                // renderer actually presented a frame - a log line only proves that some code ran.
+                val frames = RkbFrameStats.frameCount()
+                if (frames > 0) {
+                    synchronized(l) {
+                        if (frames > l.baselineFrames) {
+                            val at = System.currentTimeMillis()
+                            if (l.firstFrameAt == null) {
+                                l.firstFrameAt = at
+                                l.pressedAt?.let { l.playToFirstFrame = (at - it).coerceAtLeast(0) }
+                            }
+                            // JVM start is only known once Minecraft logs its first line; compute if it was later.
+                            if (l.jvmToFirstFrame == null) {
+                                l.jvmStartedAt?.let { l.jvmToFirstFrame = ((l.firstFrameAt ?: at) - it).coerceAtLeast(0) }
+                            }
+                            // Main-menu frame: the first presented frame at or after the sound-engine milestone.
+                            if (l.menuFrameAt == null && l.soundReady != null) {
+                                l.menuFrameAt = at
+                                l.pressedAt?.let { l.playToMenuFrame = (at - it).coerceAtLeast(0) }
+                            }
+                        }
+                    }
+                }
                 if (now - lastSave >= 5_000) {
                     lastSave = now
                     RkbFrameStats.read()?.let { l.frame = it } // sorts <= 32768 numbers, off the render thread
                     save(l)
                 }
                 // faster polling only while startup milestones are still pending
-                delay(if (synchronized(l) { l.soundReady } == null) 250L else 1000L)
+                delay(if (synchronized(l) { l.soundReady == null || l.menuFrameAt == null }) 250L else 1000L)
             }
         } finally {
             save(l) // runs when the job is cancelled too
@@ -332,7 +375,9 @@ object RkbSessionStats {
                 if (l.peakRssKb == 0L) "" else l.peakRssKb / 1024,
                 l.refreshHz?.let { Math.round(it * 10) } ?: "",
                 // columns 26..30: phase boundaries (empty when not measured)
-                l.playToJvm ?: "", l.jvmToMenu ?: "", l.worldGen ?: "", l.worldJoin ?: "", l.totalToWorld ?: ""
+                l.playToJvm ?: "", l.jvmToMenu ?: "", l.worldGen ?: "", l.worldJoin ?: "", l.totalToWorld ?: "",
+                // columns 31..33: render-verified startup boundaries (empty when not measured)
+                l.playToFirstFrame ?: "", l.jvmToFirstFrame ?: "", l.playToMenuFrame ?: ""
             ).joinToString("\t")
         }
         synchronized(fileLock) {
@@ -370,7 +415,11 @@ object RkbSessionStats {
                     jvmToMenuMs = p.getOrNull(27)?.toLongOrNull(),
                     worldGenMs = p.getOrNull(28)?.toLongOrNull(),
                     worldJoinMs = p.getOrNull(29)?.toLongOrNull(),
-                    totalToWorldMs = p.getOrNull(30)?.toLongOrNull()
+                    totalToWorldMs = p.getOrNull(30)?.toLongOrNull(),
+                    // columns 31..33; older files simply do not have them
+                    playToFirstFrameMs = p.getOrNull(31)?.toLongOrNull(),
+                    jvmToFirstFrameMs = p.getOrNull(32)?.toLongOrNull(),
+                    playToMenuFrameMs = p.getOrNull(33)?.toLongOrNull()
                 )
             }
         }.getOrDefault(emptyList())

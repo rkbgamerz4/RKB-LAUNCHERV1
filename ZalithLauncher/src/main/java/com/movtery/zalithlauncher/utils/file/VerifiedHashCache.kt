@@ -30,19 +30,23 @@ object VerifiedHashCache {
 
     private fun cacheFile() = File(PathManager.DIR_FILES_PRIVATE, "rkb_verified_files.tsv")
 
-    @Synchronized
     private fun ensureLoaded() {
         if (loaded) return
-        loaded = true
-        runCatching {
-            val f = cacheFile()
-            if (!f.exists()) return@runCatching
-            f.forEachLine { line ->
-                val p = line.split('\t')
-                if (p.size == 4) {
-                    val size = p[1].toLongOrNull() ?: return@forEachLine
-                    val mtime = p[2].toLongOrNull() ?: return@forEachLine
-                    map[p[0]] = Entry(size, mtime, p[3])
+        // Double-checked so the thousands of per-file checks during a launch do not contend on this monitor;
+        // only the first one after process start takes the lock.
+        synchronized(this) {
+            if (loaded) return
+            loaded = true
+            runCatching {
+                val f = cacheFile()
+                if (!f.exists()) return@runCatching
+                f.forEachLine { line ->
+                    val p = line.split('\t')
+                    if (p.size == 4) {
+                        val size = p[1].toLongOrNull() ?: return@forEachLine
+                        val mtime = p[2].toLongOrNull() ?: return@forEachLine
+                        map[p[0]] = Entry(size, mtime, p[3])
+                    }
                 }
             }
         }

@@ -37,5 +37,8 @@ void rkb_fs_tick_at(uint64_t now_us);
 void rkb_fs_tick(void);
 /* Returns 1 and fills [out] when at least RKB_FS_MIN_FRAMES intervals exist, else 0. */
 int rkb_fs_snapshot(rkb_frame_snapshot *out);
+/* Number of frame intervals recorded since the last reset. One atomic load, no sorting: used to detect the
+ * first actually rendered frame (startup boundary) without touching the frame-pacing window. */
+uint64_t rkb_fs_frame_count(void);
 
 #endif

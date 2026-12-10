@@ -8,4 +8,7 @@ public final class RkbFrameStatsNative {
     public static native boolean nativeSnapshot(long[] out);
 
     public static native void nativeReset();
+
+    /** Frame intervals recorded since the last reset (cheap atomic load, no sorting). */
+    public static native long nativeFrameCount();
 }

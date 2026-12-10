@@ -39,6 +39,10 @@ void rkb_fs_tick(void) {
     rkb_fs_tick_at((uint64_t) ts.tv_sec * 1000000u + (uint64_t) ts.tv_nsec / 1000u);
 }
 
+uint64_t rkb_fs_frame_count(void) {
+    return atomic_load_explicit(&g_count, memory_order_relaxed);
+}
+
 static int cmp_u32(const void *a, const void *b) {
     uint32_t x = *(const uint32_t *) a, y = *(const uint32_t *) b;
     return (x > y) - (x < y);

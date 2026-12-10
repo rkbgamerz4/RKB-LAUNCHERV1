@@ -22,3 +22,10 @@ Java_com_movtery_zalithlauncher_game_perf_RkbFrameStatsNative_nativeReset(JNIEnv
     (void) env; (void) clazz;
     rkb_fs_reset();
 }
+
+/* One atomic load: lets the startup timer see the first rendered frame without sorting the window. */
+JNIEXPORT jlong JNICALL
+Java_com_movtery_zalithlauncher_game_perf_RkbFrameStatsNative_nativeFrameCount(JNIEnv *env, jclass clazz) {
+    (void) env; (void) clazz;
+    return (jlong) rkb_fs_frame_count();
+}

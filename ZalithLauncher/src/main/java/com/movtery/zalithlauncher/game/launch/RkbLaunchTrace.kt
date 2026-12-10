@@ -37,7 +37,15 @@ object RkbLaunchTrace {
         if (startNanos == 0L) return
         val ms = (System.nanoTime() - startNanos) / 1_000_000
         startNanos = 0L
-        VerifiedHashCache.flush()
+        // RKB: flushing the hash cache serialises and rewrites the whole cache file. It is not needed before
+        // the JVM starts, so do it on a daemon thread instead of blocking the Play -> JVM path. If the app dies
+        // before it finishes, the only cost is re-hashing a few files on the next launch (never a correctness issue).
+        Thread({
+            runCatching { VerifiedHashCache.flush() }
+        }, "rkb-hash-flush").apply {
+            isDaemon = true
+            start()
+        }
         runCatching {
             val line = listOf(
                 versionName.replace('\t', ' '), ms,

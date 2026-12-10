@@ -170,6 +170,9 @@ private fun RkbProfileSection() {
                 RkbPerfProfile.fromId(s.profile).label + " \u2022 " + s.version + " \u2022 " + s.xmxMb + " MB heap" +
                     "\nPLAY \u2192 JVM start (launcher work): " + fmtMs(s.playToJvmMs) +
                     "  |  JVM \u2192 sound engine (startup proxy): " + fmtMs(s.jvmToMenuMs) +
+                    "\nPLAY \u2192 first rendered frame: " + fmtMs(s.playToFirstFrameMs) +
+                    "  |  JVM \u2192 first frame (Minecraft startup): " + fmtMs(s.jvmToFirstFrameMs) +
+                    "\nPLAY \u2192 first menu frame (first frame after the sound engine): " + fmtMs(s.playToMenuFrameMs) +
                     "\nWorld start \u2192 generated: " + fmtMs(s.worldGenMs) +
                     "  |  generated \u2192 local player joined: " + fmtMs(s.worldJoinMs) +
                     "\nWorld start \u2192 playable (singleplayer): " + fmtMs(s.lastWorldLoadMs) +
@@ -192,7 +195,9 @@ private fun RkbProfileSection() {
         }
         Text(
             "Timing boundaries: PLAY is the button press; JVM start is written right before the native JVM is created, " +
-                "so the first line is launcher work and the rest is Minecraft's. World timings start at the integrated server " +
+                "so the first line is launcher work and the rest is Minecraft's. \"First rendered frame\" comes from the " +
+                "native swap counter (a frame was actually presented), not from a log line; the menu-frame line is the first " +
+                "presented frame at or after the sound-engine milestone. World timings start at the integrated server " +
                 "line (they exclude the in-game world-select click) and end when the local player joins; the client still loads " +
                 "terrain after that. Milestones are read from Minecraft's log text and can be missing on some versions. " +
                 "Joining a remote server is not measured (the log has no reliable marker for it). " +

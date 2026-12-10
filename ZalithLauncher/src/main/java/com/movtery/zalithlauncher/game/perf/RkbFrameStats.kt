@@ -30,4 +30,11 @@ object RkbFrameStats {
     }.getOrNull() // UnsatisfiedLinkError etc. -> not measured
 
     fun reset() { runCatching { RkbFrameStatsNative.nativeReset() } }
+
+    /**
+     * Frame intervals recorded since the last [reset]. One atomic load (no sorting), so it is safe to poll
+     * several times per second while the game starts. A value above the session baseline means at least one
+     * frame was actually presented - the only honest "visible" boundary we have.
+     */
+    fun frameCount(): Long = runCatching { RkbFrameStatsNative.nativeFrameCount() }.getOrDefault(0L)
 }

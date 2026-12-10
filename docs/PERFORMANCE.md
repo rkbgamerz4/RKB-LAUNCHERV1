@@ -31,12 +31,15 @@ Safety rules (enforced in code and unit-tested):
   |---|---|---|
   | PLAY | launcher UI button | start of the whole run |
   | JVM start | right before the native JVM call in `Launcher` | end of all launcher pre-launch work (account, mod scan, verification, argument building) |
+  | First rendered frame | native swap counter (`rkb_fs_frame_count`), polled by the recorder | the renderer actually presented a frame - not a log message |
   | "Setting user:" / "Sound engine started" | Minecraft log | main-menu proxies |
+  | First menu frame | native swap counter, first frame at/after "Sound engine started" | render-verified "title screen is on screen" boundary |
   | World start | "Starting integrated minecraft server version" | the world save is opened |
   | World generated | "[Server thread/INFO]: Done (" | integrated server finished generating/loading |
   | Playable (proxy) | local login line (`...[local:...] logged in with entity id`) | integrated server accepted the local player; the client still loads terrain after this |
-- From these, six numbers are stored per session: PLAY -> JVM start (launcher work), JVM start -> sound engine
-  (Minecraft startup), world start -> generated, generated -> local join, plus world start -> playable and PLAY -> playable.
+- These values are stored per session: PLAY -> JVM start (launcher work), JVM start -> sound engine and
+  JVM start -> first rendered frame (Minecraft startup), PLAY -> first rendered frame, PLAY -> first menu frame,
+  world start -> generated, generated -> local join, plus world start -> playable and PLAY -> playable.
   Every value that was not observed is stored empty and shown as "not detected".
 - The in-game world-select click is not visible to the launcher, so "world start" is the integrated server line, not the click.
   The PLAY and JVM timestamps are each read once and deleted, and are ignored if older than 10 minutes, so stale values cannot
@@ -51,6 +54,39 @@ Safety rules (enforced in code and unit-tested):
 Limitations: log text differs between Minecraft versions; time resolution is ~0.25-1 s; the "low" value is not a true 1% low
 (that needs per-frame timing); the thermal status exists on Android 10+ only. The recorder only reads the log and the FPS counter;
 it does not change any game setting.
+
+## Startup (Play -> main menu): where the time actually goes
+
+| Phase | Owner | What happens |
+|---|---|---|
+| PLAY -> JVM start | launcher | account check, mod metadata scan, file verification, classpath/argument building. The account check already overlaps the scan and verification, and unchanged files are not re-hashed (`rkbFastVerify` / `VerifiedHashCache`). |
+| JVM start -> first rendered frame | Minecraft + JVM | JVM boot, class loading, Minecraft bootstrap, resource index/reload, renderer init (Zink/Mesa shader setup), sound engine, title-screen construction and the first buffer swap. |
+| shader compilation during startup | renderer (Zink/Mesa) | Mesa compiles the shaders the title screen needs; the persistent cache (see the world-loading section) makes later launches reuse them. |
+
+The final metric is **PLAY -> first presented frame at/after the sound engine**, read from the native swap counter rather
+than a log line, and stored as `PLAY -> first menu frame`. `PLAY -> first rendered frame` and `JVM start -> first frame` are
+stored too, so launcher work and Minecraft work are never mixed.
+
+Launcher-side changes in this round (all inside the existing behaviour, none touching JVM args, RAM or profiles):
+- **The log writer no longer `fdatasync()`s every line.** Minecraft writes hundreds of lines while booting through a 64 KB
+  pipe; a per-line storage sync makes the logger thread fall behind, the pipe fills, and Minecraft's `System.out` blocks
+  inside startup. Lines now go to the page cache with `write()` (still crash-safe) and are synced at most once per second,
+  when the previous log is closed, and on normal exit.
+- **The hash-cache flush is off the Play -> JVM path.** Writing the verification cache rewrites one file with every cached
+  path; it now runs on a daemon thread. If the app dies first, the next launch only re-hashes a few files - never a
+  correctness problem.
+- **Hash-cache checks no longer serialise.** The cache file is loaded once behind a double-checked lock; the thousands of
+  per-file checks in a launch do not hold the object monitor.
+- **Startup logging**: `force_glsl_extensions_warn` is only enabled together with shader logging, so Mesa does not emit a
+  line per shader directive while the title screen is being prepared.
+
+Not added on purpose: CDS/AppCDS archives (the launcher has no clean JVM exit to dump them, and none is shipped),
+`-Xverify:none`, `-XX:TieredStopAtLevel=1` or similar flags that change semantics or are not verified on the bundled
+runtimes. No renderer setting is forced; the existing renderer choice is preserved.
+
+Honest expectation: if the 60 s is dominated by Minecraft/Zink startup (class loading, shader setup, resource reload) the
+launcher can only remove the small launcher-owned part and make the rest visible. The new `JVM start -> first frame` value
+shows how much is actually Minecraft's. Do not expect 60 s -> 20 s from launcher code alone.
 
 ## How to compare two profiles fairly
 Same instance, same world/server, same time of day; let the phone cool down between runs; at least 3 runs per profile;
