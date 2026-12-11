@@ -11,6 +11,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v4
       - name: Install SDK parts
         run: |
           yes | sdkmanager --licenses >/dev/null || true
