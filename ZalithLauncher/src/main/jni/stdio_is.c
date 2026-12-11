@@ -8,9 +8,12 @@
 #include <string.h>
 #include <errno.h>
 #include <stdlib.h>
+#include <stdint.h>
+#include <time.h>
 #include <environ/environ.h>
 
 #include "stdio_is.h"
+#include "rkb_log_buffer.h"
 
 //
 // Created by maks on 17.02.21.
@@ -26,14 +29,24 @@ static pthread_t logger;
 static jmethodID logger_onEventLogged;
 static volatile jobject logListener = NULL;
 static int latestlog_fd = -1;
+static pthread_mutex_t log_fd_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t logger_start_mutex = PTHREAD_MUTEX_INITIALIZER;
+static bool logger_started = false;
+
+static uint64_t monotonic_ms(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+    return (uint64_t) ts.tv_sec * 1000u + (uint64_t) ts.tv_nsec / 1000000u;
+}
 
 static bool recordBuffer(char* buf, ssize_t len) {
-    if (strstr(buf, "Session ID is")) return false;
-    if (latestlog_fd != -1)
-    {
-        write(latestlog_fd, buf, len);
-        fdatasync(latestlog_fd);
+    if (rkb_log_buffer_has_session_id(buf)) return false;
+    pthread_mutex_lock(&log_fd_mutex);
+    if (latestlog_fd != -1) {
+        /* write() reaches the page cache; syncing every pipe chunk blocks its producer on storage. */
+        (void) write(latestlog_fd, buf, (size_t) len);
     }
+    pthread_mutex_unlock(&log_fd_mutex);
     return true;
 }
 
@@ -46,9 +59,11 @@ static void *logger_thread() {
 
     ssize_t  rsize;
     char buf[2050];
+    uint64_t last_sync_ms = monotonic_ms();
 
     while ((rsize = read(pfd[0], buf, sizeof(buf)-1)) > 0)
     {
+        if (!rkb_log_buffer_terminate(buf, (size_t) rsize, sizeof(buf))) continue;
         bool shouldRecordString = recordBuffer(buf, rsize); //record with newline int latestlog
         if (buf[rsize-1]=='\n')
         {
@@ -61,20 +76,25 @@ static void *logger_thread() {
             (*env)->CallVoidMethod(env, logListener, logger_onEventLogged, writeString);
             (*env)->DeleteLocalRef(env, writeString);
         }
+
+        uint64_t now_ms = monotonic_ms();
+        if (now_ms - last_sync_ms >= 1000) {
+            last_sync_ms = now_ms;
+            pthread_mutex_lock(&log_fd_mutex);
+            if (latestlog_fd != -1) (void) fdatasync(latestlog_fd);
+            pthread_mutex_unlock(&log_fd_mutex);
+        }
     }
+    pthread_mutex_lock(&log_fd_mutex);
+    if (latestlog_fd != -1) (void) fdatasync(latestlog_fd);
+    pthread_mutex_unlock(&log_fd_mutex);
     (*dvm)->DetachCurrentThread(dvm);
     return NULL;
 }
 
 JNIEXPORT void JNICALL
 Java_com_movtery_zalithlauncher_bridge_LoggerBridge_start(JNIEnv *env, __attribute((unused)) jclass clazz, jstring logPath) {
-    if (latestlog_fd != -1)
-    {
-        int localfd = latestlog_fd;
-        latestlog_fd = -1;
-        close(localfd);
-    }
-
+    pthread_mutex_lock(&logger_start_mutex);
     if (logger_onEventLogged == NULL)
     {
         jclass eventLogListener = (*env)->FindClass(env, "com/movtery/zalithlauncher/bridge/LoggerBridge$EventLogListener");
@@ -83,36 +103,58 @@ Java_com_movtery_zalithlauncher_bridge_LoggerBridge_start(JNIEnv *env, __attribu
 
     jclass ioeClass = (*env)->FindClass(env, "java/io/IOException");
 
-
-    setvbuf(stdout, 0, _IOLBF, 0); // make stdout line-buffered
-    setvbuf(stderr, 0, _IONBF, 0); // make stderr unbuffered
-
-    /* create the pipe and redirect stdout and stderr */
-    pipe(pfd);
-    dup2(pfd[1], 1);
-    dup2(pfd[1], 2);
-
-    /* open latestlog.txt for writing */
+    /* Open the new log destination first; retain the single pipe reader across activity sessions. */
     const char* logFilePath = (*env)->GetStringUTFChars(env, logPath, NULL);
-    latestlog_fd = open(logFilePath, O_WRONLY | O_TRUNC);
+    int new_log_fd = open(logFilePath, O_WRONLY | O_TRUNC);
 
-    if (latestlog_fd == -1)
+    if (new_log_fd == -1)
     {
-        latestlog_fd = 0;
+        (*env)->ReleaseStringUTFChars(env, logPath, logFilePath);
         (*env)->ThrowNew(env, ioeClass, strerror(errno));
+        pthread_mutex_unlock(&logger_start_mutex);
         return;
     }
     (*env)->ReleaseStringUTFChars(env, logPath, logFilePath);
 
-    /* spawn the logging thread */
-    int result = pthread_create(&logger, 0, logger_thread, 0);
-
-    if (result != 0)
-    {
+    pthread_mutex_lock(&log_fd_mutex);
+    if (latestlog_fd != -1) {
+        (void) fdatasync(latestlog_fd);
         close(latestlog_fd);
-        (*env)->ThrowNew(env, ioeClass, strerror(result));
     }
+    latestlog_fd = new_log_fd;
+    pthread_mutex_unlock(&log_fd_mutex);
+
+    if (logger_started) {
+        pthread_mutex_unlock(&logger_start_mutex);
+        return;
+    }
+
+    setvbuf(stdout, 0, _IOLBF, 0); // make stdout line-buffered
+    setvbuf(stderr, 0, _IONBF, 0); // make stderr unbuffered
+
+    /* Create the pipe and redirect stdout/stderr once. Recreating it left old reader threads blocked. */
+    if (pipe(pfd) != 0 || dup2(pfd[1], 1) < 0 || dup2(pfd[1], 2) < 0) {
+        int error = errno;
+        pthread_mutex_lock(&log_fd_mutex);
+        close(latestlog_fd);
+        latestlog_fd = -1;
+        pthread_mutex_unlock(&log_fd_mutex);
+        (*env)->ThrowNew(env, ioeClass, strerror(error));
+        pthread_mutex_unlock(&logger_start_mutex);
+        return;
+    }
+    close(pfd[1]);
+    pfd[1] = -1;
+
+    int result = pthread_create(&logger, 0, logger_thread, 0);
+    if (result != 0) {
+        (*env)->ThrowNew(env, ioeClass, strerror(result));
+        pthread_mutex_unlock(&logger_start_mutex);
+        return;
+    }
+    logger_started = true;
     pthread_detach(logger);
+    pthread_mutex_unlock(&logger_start_mutex);
 }
 
 _Noreturn void nominal_exit(int code, bool is_signal) {

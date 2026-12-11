@@ -37,8 +37,16 @@ PLAY-to-start times, profile name and heap size. (Fields come from the session c
 | B: change | 3 | | | | | | |
 
 ## Tests of the measuring code itself
-`gcc -std=c11 -Wall -Wextra -O2 -pthread -I ZalithLauncher/src/main/jni ZalithLauncher/src/test/native/rkb_frame_stats_test.c ZalithLauncher/src/main/jni/rkb_frame_stats.c -o fs_test && ./fs_test`
-(also run in CI by `rkb-tests.yml`).
+```sh
+gcc -std=c11 -Wall -Wextra -O2 -DRKB_FS_TEST_HOOKS -pthread -I ZalithLauncher/src/main/jni \
+  ZalithLauncher/src/test/native/rkb_frame_stats_test.c ZalithLauncher/src/main/jni/rkb_frame_stats.c -o fs_test
+./fs_test
+gcc -std=c11 -Wall -Wextra -O2 -I ZalithLauncher/src/main/jni \
+  ZalithLauncher/src/test/native/rkb_log_buffer_test.c -o log_buffer_test
+./log_buffer_test
+```
+
+The test hooks force reset/publication and reset/snapshot interleavings deterministically; they are not enabled in the Android build. Both tests also run in CI by `rkb-tests.yml`.
 
 ## Comparing ARVEX with another launcher (for example MJ Launcher)
 Only claim a result you measured the same way for both launchers.

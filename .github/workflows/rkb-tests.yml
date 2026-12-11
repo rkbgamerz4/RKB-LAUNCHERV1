@@ -2,7 +2,7 @@ name: RKB Unit Tests
 on:
   workflow_dispatch:
   push:
-    branches: [feature/rkb-final-redesign]
+    branches: [feature/rkb-final-redesign, feature/arvex-performance-optimization]
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -26,8 +26,10 @@ jobs:
           cd ZalithLauncher/src/test/native
           J=../../main/jni
           for f in "" "-fsanitize=address,undefined" "-fsanitize=thread"; do
-            gcc -std=c11 -Wall -Wextra -O1 -g $f -pthread -I$J rkb_frame_stats_test.c $J/rkb_frame_stats.c -o fs_test
+            gcc -std=c11 -Wall -Wextra -O1 -g $f -DRKB_FS_TEST_HOOKS -pthread -I$J rkb_frame_stats_test.c $J/rkb_frame_stats.c -o fs_test
             ./fs_test
+            gcc -std=c11 -Wall -Wextra -O1 -g $f -I$J rkb_log_buffer_test.c -o log_buffer_test
+            ./log_buffer_test
           done
       - uses: actions/upload-artifact@v4
         if: always()

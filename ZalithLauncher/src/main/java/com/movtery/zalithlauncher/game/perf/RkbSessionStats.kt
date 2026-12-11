@@ -136,6 +136,10 @@ object RkbSessionStats {
     fun start(appContext: Context, logFile: File) {
         runCatching {
             stop()
+            // The launcher and game share one process, so the native frame recorder survives
+            // between VMActivity instances. Clear its ring before this session can render;
+            // otherwise a short session can report frames from the previous game run.
+            RkbFrameStats.reset()
             context = appContext.applicationContext
             val now = System.currentTimeMillis()
             val l = Live(now, takePressTime(now), RkbDeviceProbe.refreshRateHz(appContext))

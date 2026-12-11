@@ -1,8 +1,14 @@
-/* Host tests for the frame-time recorder.  gcc -std=c11 -Wall -Wextra -O2 -pthread -I../../main/jni rkb_frame_stats_test.c ../../main/jni/rkb_frame_stats.c */
+/* Host tests: compile both files with -DRKB_FS_TEST_HOOKS. */
+#if !defined(RKB_FS_TEST_HOOKS)
+#error "Compile the recorder tests with -DRKB_FS_TEST_HOOKS"
+#endif
+
 #include "rkb_frame_stats.h"
 
 #include <inttypes.h>
 #include <pthread.h>
+#include <sched.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -14,6 +20,27 @@ static int failures = 0;
 static uint64_t clock_us;
 static void frame(uint64_t dt_us) { clock_us += dt_us; rkb_fs_tick_at(clock_us); }
 static void start(void) { rkb_fs_reset(); clock_us = 1000000; rkb_fs_tick_at(clock_us); }
+
+static atomic_int test_pause_point;
+static atomic_int test_checkpoint_reached;
+static atomic_int test_checkpoint_release;
+
+void rkb_fs_test_checkpoint(int checkpoint) {
+    int expected = checkpoint;
+    if (!atomic_compare_exchange_strong(&test_pause_point, &expected, 0)) return;
+    atomic_store(&test_checkpoint_reached, 1);
+    while (!atomic_load(&test_checkpoint_release)) sched_yield();
+}
+
+static void arm_test_checkpoint(int checkpoint) {
+    atomic_store(&test_checkpoint_reached, 0);
+    atomic_store(&test_checkpoint_release, 0);
+    atomic_store(&test_pause_point, checkpoint);
+}
+
+static void await_test_checkpoint(void) {
+    while (!atomic_load(&test_checkpoint_reached)) sched_yield();
+}
 
 static void test_constant_frames(void) {
     start();
@@ -80,6 +107,7 @@ static void test_too_few_frames_gives_no_snapshot(void) {
     for (int i = 0; i < 50; i++) frame(10000);
     rkb_frame_snapshot s;
     CHECK(!rkb_fs_snapshot(&s), "no snapshot below the minimum");
+    CHECK(!rkb_fs_snapshot(NULL), "null snapshot destination is rejected");
 }
 
 static void test_reset(void) {
@@ -95,22 +123,117 @@ static void test_reset(void) {
     CHECK_EQ(s.avg_fps, 250, "post-reset average");
 }
 
-static volatile int writer_done;
+static void *one_inflight_tick(void *arg) {
+    rkb_fs_tick_at(*(uint64_t *) arg);
+    return NULL;
+}
+
+static void test_reset_rejects_inflight_frame_publication(void) {
+    start();
+    for (int i = 0; i < 100; i++) frame(10000);
+    rkb_frame_snapshot before;
+    CHECK(rkb_fs_snapshot(&before), "pre-reset sample is available");
+
+    uint64_t next_time = clock_us + 10000;
+    arm_test_checkpoint(RKB_FS_TEST_BEFORE_PUBLISH);
+    pthread_t th;
+    int create_result = pthread_create(&th, NULL, one_inflight_tick, &next_time);
+    CHECK_EQ(create_result, 0, "in-flight frame writer starts");
+    if (create_result != 0) return;
+    await_test_checkpoint();
+    rkb_fs_reset();
+    atomic_store(&test_checkpoint_release, 1);
+    pthread_join(th, NULL);
+
+    rkb_frame_snapshot after;
+    CHECK(!rkb_fs_snapshot(&after), "pre-reset in-flight frame is not published into the new session");
+}
+
+struct snapshot_result {
+    int available;
+    rkb_frame_snapshot value;
+};
+
+static void *one_snapshot(void *arg) {
+    struct snapshot_result *result = arg;
+    result->available = rkb_fs_snapshot(&result->value);
+    return NULL;
+}
+
+static void test_snapshot_rejects_overlapping_reset(void) {
+    start();
+    for (int i = 0; i < 100; i++) frame(10000);
+    struct snapshot_result result = {0};
+
+    arm_test_checkpoint(RKB_FS_TEST_BEFORE_SNAPSHOT_VALIDATE);
+    pthread_t th;
+    int create_result = pthread_create(&th, NULL, one_snapshot, &result);
+    CHECK_EQ(create_result, 0, "snapshot reader starts");
+    if (create_result != 0) return;
+    await_test_checkpoint();
+    rkb_fs_reset();
+    atomic_store(&test_checkpoint_release, 1);
+    pthread_join(th, NULL);
+
+    CHECK_EQ(result.available, 0, "snapshot overlapping reset is rejected");
+}
+
+static void test_snapshot_rejects_overwrite_during_copy(void) {
+    start();
+    for (uint32_t i = 0; i < RKB_FS_CAPACITY; i++) frame(10000);
+
+    struct snapshot_result result = {0};
+    arm_test_checkpoint(RKB_FS_TEST_BEFORE_SNAPSHOT_COPY);
+    pthread_t th;
+    int create_result = pthread_create(&th, NULL, one_snapshot, &result);
+    CHECK_EQ(create_result, 0, "snapshot reader starts for overwrite test");
+    if (create_result != 0) return;
+    await_test_checkpoint();
+
+    /* The next tick wraps to and overwrites the oldest slot in the full ring. */
+    frame(20000);
+    atomic_store(&test_checkpoint_release, 1);
+    pthread_join(th, NULL);
+
+    CHECK_EQ(result.available, 0, "snapshot overlapping a ring overwrite is rejected");
+}
+
+static void test_snapshot_keeps_captured_window_during_safe_append(void) {
+    start();
+    for (int i = 0; i < 100; i++) frame(10000);
+
+    struct snapshot_result result = {0};
+    arm_test_checkpoint(RKB_FS_TEST_BEFORE_SNAPSHOT_COPY);
+    pthread_t th;
+    int create_result = pthread_create(&th, NULL, one_snapshot, &result);
+    CHECK_EQ(create_result, 0, "snapshot reader starts for safe append test");
+    if (create_result != 0) return;
+    await_test_checkpoint();
+    frame(30000);
+    atomic_store(&test_checkpoint_release, 1);
+    pthread_join(th, NULL);
+
+    CHECK_EQ(result.available, 1, "append outside captured window does not invalidate snapshot");
+    CHECK_EQ(result.value.frames, 100, "snapshot retains its captured frame count");
+    CHECK_EQ(result.value.avg_fps, 100, "snapshot retains its captured frame values");
+}
+
+static atomic_int writer_done;
 static void *writer(void *arg) {
     (void) arg;
     uint64_t t = 1000;
     for (int i = 0; i < 3000000; i++) { t += 4000 + (uint64_t)(i % 7) * 100; rkb_fs_tick_at(t); }
-    writer_done = 1;
+    atomic_store(&writer_done, 1);
     return NULL;
 }
 
 static void test_concurrent_reader_is_safe(void) {
     rkb_fs_reset();
-    writer_done = 0;
+    atomic_store(&writer_done, 0);
     pthread_t th;
     pthread_create(&th, NULL, writer, NULL);
     int snaps = 0;
-    while (!writer_done) {
+    while (!atomic_load(&writer_done)) {
         rkb_frame_snapshot s;
         if (rkb_fs_snapshot(&s)) {
             snaps++;
@@ -122,7 +245,54 @@ static void test_concurrent_reader_is_safe(void) {
     CHECK(snaps > 0, "got snapshots while the writer ran");
 }
 
+static atomic_int reset_writer_started;
+static atomic_int reset_writer_done;
+
+static void *reset_writer(void *arg) {
+    (void) arg;
+    uint64_t t = 1000;
+    atomic_store(&reset_writer_started, 1);
+    for (int i = 0; i < 2000000; i++) {
+        t += 10000;
+        rkb_fs_tick_at(t);
+    }
+    atomic_store(&reset_writer_done, 1);
+    return NULL;
+}
+
+static void test_reset_during_recording_is_safe(void) {
+    atomic_store(&reset_writer_started, 0);
+    atomic_store(&reset_writer_done, 0);
+    rkb_fs_reset();
+    pthread_t th;
+    int create_result = pthread_create(&th, NULL, reset_writer, NULL);
+    CHECK_EQ(create_result, 0, "reset writer starts");
+    if (create_result != 0) return;
+    while (!atomic_load(&reset_writer_started)) { }
+
+    while (!atomic_load(&reset_writer_done)) {
+        rkb_fs_reset();
+        rkb_frame_snapshot s;
+        if (rkb_fs_snapshot(&s)) {
+            CHECK(s.frames >= RKB_FS_MIN_FRAMES && s.frames <= RKB_FS_CAPACITY, "concurrent reset snapshot frame count in range");
+            CHECK(s.p50_us <= s.p99_us && s.p99_us <= s.p999_us && s.p999_us <= s.max_us, "concurrent reset percentiles ordered");
+        }
+    }
+    pthread_join(th, NULL);
+
+    /* A fresh post-reset sample must contain only intervals written after the reset. */
+    start();
+    for (int i = 0; i < 100; i++) frame(10000);
+    rkb_frame_snapshot s;
+    CHECK(rkb_fs_snapshot(&s), "post-concurrency session snapshot available");
+    CHECK_EQ(s.frames, 100, "post-concurrency sample excludes previous intervals");
+    CHECK_EQ(s.avg_fps, 100, "post-concurrency sample has the expected rate");
+}
+
 static void bench(void) {
+#if defined(RKB_FS_TEST_HOOKS)
+    puts("INFO: benchmark skipped in deterministic test-hook build");
+#else
     struct timespec a, b;
     rkb_fs_reset();
     clock_gettime(CLOCK_MONOTONIC, &a);
@@ -130,6 +300,7 @@ static void bench(void) {
     clock_gettime(CLOCK_MONOTONIC, &b);
     double ns = ((b.tv_sec - a.tv_sec) * 1e9 + (b.tv_nsec - a.tv_nsec)) / 1e7;
     printf("INFO: rkb_fs_tick() costs about %.1f ns per call on THIS host (not a phone)\n", ns);
+#endif
 }
 
 int main(void) {
@@ -140,7 +311,12 @@ int main(void) {
     test_ring_keeps_only_recent_frames();
     test_too_few_frames_gives_no_snapshot();
     test_reset();
+    test_reset_rejects_inflight_frame_publication();
+    test_snapshot_rejects_overlapping_reset();
+    test_snapshot_rejects_overwrite_during_copy();
+    test_snapshot_keeps_captured_window_during_safe_append();
     test_concurrent_reader_is_safe();
+    test_reset_during_recording_is_safe();
     bench();
     if (failures) { printf("%d check(s) FAILED\n", failures); return 1; }
     printf("all native frame-stats tests passed\n");
