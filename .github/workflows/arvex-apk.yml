@@ -1,0 +1,114 @@
+name: ARVEX Debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/arvex-performance-optimization
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arvex-debug-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ARVEX Launcher Debug APK (arm64)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle and cache dependencies
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK and NDK packages
+        shell: bash
+        run: |
+          sdkmanager --licenses < <(yes)
+          # The project pins compileSdk and ndkVersion, but not buildToolsVersion;
+          # AGP resolves its compatible Build Tools version during the build.
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-37.2" \
+            "ndk;25.2.9519653"
+
+      - name: Verify project inputs
+        shell: bash
+        run: |
+          test -x gradlew || chmod +x gradlew
+          test -f settings.gradle.kts
+          test -f ZalithLauncher/build.gradle.kts
+          test -f ZalithLauncher/src/main/jni/Android.mk
+          echo "Gradle wrapper: $(sed -n 's/^distributionUrl=.*gradle-\([^/-]*\)-bin\.zip$/\1/p' gradle/wrapper/gradle-wrapper.properties)"
+          java -version
+
+      - name: Build ARVEX Debug APK
+        run: |
+          ./gradlew :ZalithLauncher:assembleDebug \
+            -Darch=arm64 \
+            --no-daemon \
+            --stacktrace
+
+      - name: Verify generated APK
+        shell: bash
+        run: |
+          shopt -s nullglob
+          apks=(ZalithLauncher/build/outputs/apk/debug/ARVEX-Launcher-Debug-*-arm64-v8a.apk)
+
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one arm64 Debug APK, found ${#apks[@]}"
+            find ZalithLauncher/build/outputs/apk -maxdepth 4 -type f -name '*.apk' -print 2>/dev/null || true
+            exit 1
+          fi
+
+          ls -lh "${apks[0]}"
+          sha256sum "${apks[0]}"
+
+      - name: Collect build diagnostics on failure
+        if: failure()
+        shell: bash
+        run: |
+          echo "Android SDK packages:"
+          if command -v sdkmanager >/dev/null 2>&1; then
+            sdkmanager --list_installed || true
+          else
+            echo "sdkmanager is unavailable"
+          fi
+          echo "Gradle reports and native build logs:"
+          find ZalithLauncher/build/reports ZalithLauncher/.cxx \
+            ZalithLauncher/build/intermediates/cxx \
+            -type f -print 2>/dev/null || true
+
+      - name: Upload build diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arvex-debug-build-diagnostics
+          path: |
+            ZalithLauncher/build/reports/**
+            ZalithLauncher/.cxx/**
+            ZalithLauncher/build/intermediates/cxx/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload ARVEX Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARVEX-Launcher-Debug-arm64
+          path: ZalithLauncher/build/outputs/apk/debug/ARVEX-Launcher-Debug-*-arm64-v8a.apk
+          if-no-files-found: error
+          retention-days: 14
