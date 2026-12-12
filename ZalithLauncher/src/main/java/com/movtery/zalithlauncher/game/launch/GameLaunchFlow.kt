@@ -109,7 +109,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
 
         val account = AccountsManager.currentAccountFlow.value ?: return
 
-        RkbLaunchTrace.begin(version.getVersionName())
+        RkbLaunchTrace.mark("play_request_accepted")
         taskExecutor.executePhasesAsync(
             onStart = {
                 taskExecutor.addPhases(
@@ -171,6 +171,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
                     //invisible progress holder: the visible "logging in" entry waits for the result below
                     val progressHolder = Task.runTask(dispatcher = Dispatchers.IO, task = { })
                     step.start {
+                        RkbLaunchTrace.mark("account_validation_start")
                         try {
                             if (account.isMicrosoftAccount()) {
                                 checkMicrosoftAccount(progressHolder, account)
@@ -184,6 +185,8 @@ class GameLaunchFlow(scope: CoroutineScope) {
                         } catch (e: Throwable) {
                             if (e.isReloginRequired()) throw LaunchReloginRequired(account)
                             throw LaunchCheckFailed(account, e)
+                        } finally {
+                            RkbLaunchTrace.mark("account_validation_done")
                         }
                     }
                     this@GameLaunchFlow.accountStep = step
@@ -196,12 +199,14 @@ class GameLaunchFlow(scope: CoroutineScope) {
                 title = androidText(R.string.launch_check_mods),
                 dispatcher = Dispatchers.IO
             ) { task ->
+                RkbLaunchTrace.mark("mod_scan_start")
                 accountStep?.throwIfFailed() //login already failed: stop before doing more work
                 val patchedManifest = checkMods(version)
                 val manifest = patchedManifest ?: VersionInfoParser(version).setInheriting().build()
                 val manifestString = GSON.toJson(manifest)
 
                 version.launchManifest = manifestString
+                RkbLaunchTrace.mark("mod_scan_and_manifest_done")
 
                 // 如果打了补丁，此处需要重新检索一下依赖库并下载
                 patchedManifest?.let {
@@ -212,6 +217,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
                     libDownloader.schedule(task)
                     libDownloader.download(task)
                 }
+                RkbLaunchTrace.mark("launch_library_repair_done")
                 accountStep?.throwIfFailed() //do not start the (possibly large) verification of a launch that cannot continue
             }
 
@@ -244,6 +250,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
                 icon = R.drawable.ic_rocket_launch_filled,
                 title = androidText(R.string.main_launch_game)
             ) { _ ->
+                RkbLaunchTrace.mark("game_launcher_entry")
                 RkbLaunchTrace.preLaunchDone()
                 runGame(context, version, account)
                 exitActivity()

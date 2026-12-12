@@ -1,7 +1,7 @@
 /*
- * RKB LAUNCHER - honest launch timing. Measures the launcher-side part of PLAY (account check, mod scan,
- * file verification) in milliseconds and stores the last runs. It does NOT measure Minecraft's own
- * startup or world loading; time those with a stopwatch / screen recording.
+ * Bounded, low-frequency launch phase tracing. Times use System.nanoTime() and share the
+ * launcher process with the embedded JVM. Game-log milestones are observed by the session
+ * poller, so their timestamps include up to one poll interval of observation delay.
  */
 package com.movtery.zalithlauncher.game.launch
 
@@ -19,26 +19,68 @@ object RkbLaunchTrace {
         val hashMs: Long
     )
 
+    private const val MAX_TRACE_BYTES = 512 * 1024L
+    private const val MAX_PENDING_EVENTS = 256
+    private val lock = Any()
+    private val pending = ArrayList<String>()
     @Volatile private var startNanos = 0L
     @Volatile private var versionName = ""
+    @Volatile private var runId = 0L
 
     private fun file() = File(PathManager.DIR_FILES_PRIVATE, "rkb_launch_times.tsv")
+    private fun phaseFile() = File(PathManager.DIR_LAUNCHER_LOGS, "rkb_launch_phases.tsv")
 
     fun begin(version: String) {
         versionName = version
+        runId = System.currentTimeMillis()
         VerifiedHashCache.resetStats()
         startNanos = System.nanoTime()
-        // wall-clock press time, read by the game process to measure PLAY -> main menu
+        mark("play_pressed")
         com.movtery.zalithlauncher.game.perf.RkbSessionStats.markPlayPressed()
     }
 
-    /** Call right before the game process is started. */
-    fun preLaunchDone() {
-        if (startNanos == 0L) return
-        val ms = (System.nanoTime() - startNanos) / 1_000_000
-        startNanos = 0L
-        VerifiedHashCache.flush()
+    /** Record a named boundary; no file work occurs on the render thread. */
+    fun mark(stage: String) {
+        val start = startNanos
+        if (start == 0L) return
+        val elapsed = (System.nanoTime() - start).coerceAtLeast(0L) / 1_000_000
+        synchronized(lock) {
+            if (pending.size < MAX_PENDING_EVENTS) {
+                pending += "$runId\t${versionName.replace('\t', ' ')}\t$stage\t$elapsed\n"
+            }
+        }
+    }
+
+    /** Flush buffered boundaries from a launch or session IO coroutine, never from the render thread. */
+    fun flushPending() {
         runCatching {
+            synchronized(lock) {
+                if (pending.isEmpty()) return
+                val out = phaseFile()
+                out.parentFile?.mkdirs()
+                if (out.length() > MAX_TRACE_BYTES) {
+                    val previous = File(out.parentFile, out.name + ".1")
+                    previous.delete()
+                    out.renameTo(previous)
+                }
+                out.appendText(pending.joinToString(separator = ""))
+                pending.clear()
+            }
+        }
+    }
+
+    /** Called immediately before GameLauncher starts environment/JNI/JVM preparation. */
+    fun preLaunchDone() {
+        val start = startNanos
+        if (start == 0L) return
+        mark("launcher_checks_done")
+        mark("verified_hash_cache_flush_start")
+        flushPending()
+        VerifiedHashCache.flush()
+        mark("verified_hash_cache_flush_done")
+        mark("launch_history_write_start")
+        runCatching {
+            val ms = (System.nanoTime() - start) / 1_000_000
             val line = listOf(
                 versionName.replace('\t', ' '), ms,
                 VerifiedHashCache.checked.get(), VerifiedHashCache.cacheHits.get(),
@@ -47,6 +89,8 @@ object RkbLaunchTrace {
             val lines = (if (file().exists()) file().readLines() else emptyList()) + line
             file().writeText(lines.takeLast(20).joinToString("\n") + "\n")
         }
+        mark("launch_history_write_done")
+        flushPending()
     }
 
     fun recent(): List<Run> = runCatching {

@@ -101,15 +101,18 @@ class GameLauncher(
     }
 
     override suspend fun launch(screenSize: IntSize): Int {
+        RkbLaunchTrace.mark("game_launcher_started")
         if (!Renderers.isCurrentRendererValid()) {
             Renderers.setCurrentRenderer(version.getRenderer())
         }
 
         val manifest = GSON.fromJson(File(version.getVersionPath(), "${version.getVersionName()}.json").readText(), GameManifest::class.java)
+        RkbLaunchTrace.mark("version_manifest_parsed")
         val clientJar = manifest.inheritsFrom?.let { inheritsFrom ->
             //FIXME: 依赖的是一个原版ID的版本，但这个版本可能是用户自行安装的，只是版本名称与ID一致，不保证客户端真的是对应版本
             version.getInheritedClientJar(inheritsFrom)
         } ?: version.getClientJar()
+        RkbLaunchTrace.mark("client_jar_resolved")
 
         gameManifest = version.launchManifest?.let { json ->
             runCatching {
@@ -121,6 +124,7 @@ class GameLauncher(
             .setManifest(manifest)
             .setInheriting()
             .build()
+        RkbLaunchTrace.mark("launch_manifest_ready")
 
         //jna
         jnaDir = gameManifest.libraries?.find { library ->
@@ -141,6 +145,7 @@ class GameLauncher(
 
         val customArgs = version.getJvmArgs().takeIf { it.isNotBlank() } ?: AllSettings.jvmArgs.getValue()
         val javaRuntime = getRuntime()
+        RkbLaunchTrace.mark("runtime_selected")
 
         printLauncherInfo(
             javaArguments = customArgs.takeIf { it.isNotEmpty() } ?: "NONE",
@@ -148,6 +153,7 @@ class GameLauncher(
         )
 
         initLwjglComponent(activity, detectLwjglVersion(gameManifest))
+        RkbLaunchTrace.mark("lwjgl_component_ready")
 
         return launchGame(
             screenSize = screenSize,
@@ -259,7 +265,9 @@ class GameLauncher(
         javaRuntime: String,
         customArgs: String
     ): Int {
+        RkbLaunchTrace.mark("runtime_reload_start")
         val runtime = RuntimesManager.forceReload(javaRuntime)
+        RkbLaunchTrace.mark("runtime_reload_done")
 
         val gameDirPath = version.getGameDir()
 
@@ -287,6 +295,7 @@ class GameLauncher(
                 getCacioJavaArgs(screenSize, isJava8)
             }
         ).getAllArgs()
+        RkbLaunchTrace.mark("launch_arguments_ready")
 
         tryStartTouchProxy()
 

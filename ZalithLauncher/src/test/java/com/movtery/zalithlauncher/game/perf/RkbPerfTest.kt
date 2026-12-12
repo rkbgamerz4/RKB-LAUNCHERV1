@@ -109,8 +109,18 @@ class RkbLogMilestonesTest {
 
     @Test
     fun ignoresOtherLines() {
-        assertNull(RkbLogMilestones.match("[Render thread/INFO]: Reloading ResourceManager: vanilla"))
+        assertNull(RkbLogMilestones.match("[Render thread/INFO]: Created 1344 recipes"))
         assertNull(RkbLogMilestones.match(""))
+    }
+
+    @Test
+    fun recognizesStartupLogMilestonesWithoutConfusingReloadStartWithCompletion() {
+        assertEquals(RkbMilestone.DataFixer, RkbLogMilestones.match("[main/INFO]: Datafixer Bootstrap took 3479 milliseconds"))
+        assertEquals(3479L, RkbLogMilestones.dataFixerDurationMs("[main/INFO]: Datafixer Bootstrap took 3479 milliseconds"))
+        assertNull(RkbLogMilestones.dataFixerDurationMs("[main/INFO]: Datafixer Bootstrap started"))
+        assertEquals(RkbMilestone.ResourceManagerStart, RkbLogMilestones.match("[Render thread/INFO]: Reloading ResourceManager: vanilla"))
+        assertEquals(RkbMilestone.TextureAtlas, RkbLogMilestones.match("[Render thread/INFO]: Created: 2048x1024x0 minecraft:textures/atlas/blocks.png-atlas"))
+        assertNull(RkbLogMilestones.match("[Render thread/INFO]: Reloaded 1344 recipes"))
     }
 
     @Test

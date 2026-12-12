@@ -22,6 +22,7 @@ import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.movtery.zalithlauncher.game.launch.GameLaunchFlow
+import com.movtery.zalithlauncher.game.launch.RkbLaunchTrace
 import com.movtery.zalithlauncher.game.version.installed.Version
 import com.movtery.zalithlauncher.game.version.installed.VersionsManager
 import com.movtery.zalithlauncher.ui.screens.content.elements.LaunchGameOperation
@@ -51,6 +52,7 @@ class LaunchGameViewModel : ViewModel() {
         quickPlay: QuickPlay?,
         skipAccountRefresh: Boolean
     ) {
+        RkbLaunchTrace.begin(version.getVersionName())
         _launchFlow.update {
             GameLaunchFlow(viewModelScope).also {
                 it.launch(

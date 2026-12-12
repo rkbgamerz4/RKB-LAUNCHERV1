@@ -22,6 +22,7 @@ import android.content.Context
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.coroutine.Task
 import com.movtery.zalithlauncher.game.path.getGameHome
+import com.movtery.zalithlauncher.game.launch.RkbLaunchTrace
 import com.movtery.zalithlauncher.game.versioninfo.models.GameManifest
 import com.movtery.zalithlauncher.game.versioninfo.models.VersionManifest
 import com.movtery.zalithlauncher.ui.androidText
@@ -78,6 +79,7 @@ class MinecraftDownloader(
             id = DOWNLOADER_TAG,
             dispatcher = Dispatchers.Default,
             task = { task ->
+                if (mode == DownloadMode.VERIFY_AND_REPAIR) RkbLaunchTrace.mark("integrity_verification_start")
                 task.updateProgress(-1f)
                 task.updateMessage(
                     getTaskMessage(androidText(R.string.minecraft_download_stat_download_task), null)
@@ -111,8 +113,10 @@ class MinecraftDownloader(
                 task.updateMessage(null)
 
                 onCompletion(task)
+                if (mode == DownloadMode.VERIFY_AND_REPAIR) RkbLaunchTrace.mark("integrity_verification_done")
             },
             onError = { e ->
+                if (mode == DownloadMode.VERIFY_AND_REPAIR) RkbLaunchTrace.mark("integrity_verification_failed")
                 Logger.error(TAG, "Failed to download Minecraft!", e)
                 if (onThrowable != null) {
                     onThrowable(e)

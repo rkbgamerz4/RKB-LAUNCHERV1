@@ -427,6 +427,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
         logFile.parentFile?.mkdirs() // 换过一次日志文件路径，此处创建父目录是必要的
         if (!logFile.exists() && !logFile.createNewFile()) throw IOException("Failed to create a new log file")
         LoggerBridge.start(logFile.absolutePath)
+        com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("game_activity_logger_started")
         // RKB: measured FPS / startup / join statistics for the performance page
         com.movtery.zalithlauncher.game.perf.RkbSessionStats.start(applicationContext, logFile)
 
@@ -1033,6 +1034,7 @@ fun runGame(
         putExtra(INTENT_GAME_CONFIG, LaunchConfig(version, account))
     }
     context.startActivity(intent)
+    com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("game_activity_start_requested")
 }
 
 /**

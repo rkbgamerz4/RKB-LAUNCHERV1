@@ -143,17 +143,21 @@ abstract class Launcher(
         screenSize: IntSize,
         useLocalLanguage: Boolean = true
     ): Int {
+        RkbLaunchTrace.mark("jvm_environment_start")
         ZLNativeInvoker.staticLauncher = this
 
         ZLBridge.setLdLibraryPath(getRuntimeLibraryPath())
 
         LoggerBridge.appendTitle("Env Map")
         setEnv(screenSize)
+        RkbLaunchTrace.mark("jvm_environment_ready")
 
         LoggerBridge.appendTitle("DLOPEN Java Runtime")
+        RkbLaunchTrace.mark("native_library_load_start")
         dlopenJavaRuntime()
 
         dlopenEngine()
+        RkbLaunchTrace.mark("native_library_load_done")
 
         return launchJavaVM(
             context = context,
@@ -184,6 +188,7 @@ abstract class Launcher(
 
         args.addAll(jvmArgs)
         args.add(0, "$runtimeHome/bin/java")
+        RkbLaunchTrace.mark("java_arguments_ready")
 
         LoggerBridge.appendTitle("JVM Args")
         val iterator = args.iterator()
@@ -202,7 +207,9 @@ abstract class Launcher(
         ZLBridge.initializeGameExitHook()
         ZLBridge.chdir(chdir())
 
+        RkbLaunchTrace.mark("embedded_jvm_call")
         val exitCode = VMLauncher.launchJVM(args.toTypedArray())
+        RkbLaunchTrace.mark("embedded_jvm_returned")
         LoggerBridge.append("Java Exit code: $exitCode")
         return exitCode
     }

@@ -26,7 +26,7 @@ import org.lwjgl.glfw.CallbackBridge
 import java.io.File
 import java.io.RandomAccessFile
 
-enum class RkbMilestone { GameMain, SoundReady, WorldLoadStart, WorldLoadDone }
+enum class RkbMilestone { GameMain, SoundReady, WorldLoadStart, WorldLoadDone, DataFixer, ResourceManagerStart, TextureAtlas }
 
 /** Pure log-text matching (unit tested). */
 object RkbLogMilestones {
@@ -35,12 +35,23 @@ object RkbLogMilestones {
 
     fun isMinecraftLogLine(line: String): Boolean = MINECRAFT_LOG_LINE.containsMatchIn(line)
 
+    /** Extract Minecraft's own reported DataFixer duration when the log version provides it. */
+    fun dataFixerDurationMs(line: String): Long? {
+        if (!line.contains("DataFixer", ignoreCase = true) || !line.contains("Bootstrap", ignoreCase = true)) return null
+        val value = Regex("(?:took|in)\\s+([0-9][0-9,.]*)\\s*(?:ms|milliseconds)", RegexOption.IGNORE_CASE)
+            .find(line)?.groupValues?.getOrNull(1)?.replace(",", "") ?: return null
+        return value.toDoubleOrNull()?.toLong()?.takeIf { it >= 0 }
+    }
+
     /**
      * Conservative milestones:
      *  - WorldLoadStart/Done are ONLY the integrated (singleplayer) server: its start line, and the player login line whose
      *    address is a local channel ("[local:..."). A remote server join has no equivalent client-side line, so it is not measured.
      */
     fun match(line: String): RkbMilestone? = when {
+        line.contains("DataFixer", ignoreCase = true) && line.contains("Bootstrap", ignoreCase = true) -> RkbMilestone.DataFixer
+        line.contains("Reloading ResourceManager") -> RkbMilestone.ResourceManagerStart
+        line.contains("Created:") && line.contains("atlas", ignoreCase = true) -> RkbMilestone.TextureAtlas
         line.contains("Setting user:") -> RkbMilestone.GameMain
         line.contains("Sound engine started") || line.contains("OpenAL initialized") -> RkbMilestone.SoundReady
         line.contains("Starting integrated minecraft server version") -> RkbMilestone.WorldLoadStart
@@ -157,8 +168,11 @@ object RkbSessionStats {
         val partial = StringBuilder()
         val sampler = RkbProcSampler()
         try {
+            // Flush launcher-side boundaries once, then only when new Minecraft log bytes arrive.
+            com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.flushPending()
             while (kotlinx.coroutines.currentCoroutineContext().isActive) {
                 val now = System.currentTimeMillis()
+                var receivedLogBytes = false
                 runCatching {
                     if (logFile.exists() && logFile.length() > offset) {
                         RandomAccessFile(logFile, "r").use { raf ->
@@ -166,6 +180,7 @@ object RkbSessionStats {
                             val buf = ByteArray((logFile.length() - offset).coerceAtMost(256 * 1024).toInt())
                             val n = raf.read(buf)
                             if (n > 0) {
+                                receivedLogBytes = true
                                 offset += n
                                 partial.append(String(buf, 0, n, Charsets.UTF_8))
                             }
@@ -176,6 +191,7 @@ object RkbSessionStats {
                             partial.delete(0, nl + 1)
                             if (!minecraftSeen && RkbLogMilestones.isMinecraftLogLine(line)) {
                                 minecraftSeen = true
+                                com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("first_minecraft_log_observed")
                                 // The JVM accepted its options and Minecraft is logging: the profile launch worked.
                                 RkbPerfGuard.clearPending(dir())
                             }
@@ -184,6 +200,7 @@ object RkbSessionStats {
                         }
                     }
                 }
+                if (receivedLogBytes) com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.flushPending()
                 if (now - lastFpsSample >= 1000) {
                     lastFpsSample = now
                     val f = runCatching { CallbackBridge.getCurrentFps() }.getOrDefault(0)
@@ -210,6 +227,20 @@ object RkbSessionStats {
 
     private fun handleLine(l: Live, line: String, now: Long) {
         val m = RkbLogMilestones.match(line) ?: return
+        when (m) {
+            RkbMilestone.GameMain -> com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("minecraft_setting_user_log_observed")
+            RkbMilestone.SoundReady -> com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("sound_ready_log_observed")
+            RkbMilestone.WorldLoadStart -> com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("world_load_start_log_observed")
+            RkbMilestone.WorldLoadDone -> com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("local_player_login_log_observed")
+            RkbMilestone.DataFixer -> {
+                com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("datafixer_bootstrap_log_observed")
+                RkbLogMilestones.dataFixerDurationMs(line)?.let {
+                    com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("datafixer_reported_duration_ms_$it")
+                }
+            }
+            RkbMilestone.ResourceManagerStart -> com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("resource_manager_reload_start_log_observed")
+            RkbMilestone.TextureAtlas -> com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("texture_atlas_created_log_observed")
+        }
         synchronized(l) {
             val pressed = l.pressedAt
             when (m) {
@@ -217,6 +248,7 @@ object RkbSessionStats {
                 RkbMilestone.SoundReady -> if (l.soundReady == null && pressed != null) l.soundReady = now - pressed
                 RkbMilestone.WorldLoadStart -> l.worldStartAt = now
                 RkbMilestone.WorldLoadDone -> l.worldStartAt?.let { l.lastWorldLoad = now - it; l.worldStartAt = null }
+                RkbMilestone.DataFixer, RkbMilestone.ResourceManagerStart, RkbMilestone.TextureAtlas -> Unit
             }
         }
     }
