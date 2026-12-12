@@ -75,10 +75,12 @@ void rkb_fs_tick_at(uint64_t now_us) {
     end_publish();
 }
 
-void rkb_fs_tick(void) {
+uint64_t rkb_fs_tick(void) {
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    rkb_fs_tick_at((uint64_t) ts.tv_sec * 1000000u + (uint64_t) ts.tv_nsec / 1000u);
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+    uint64_t now_us = (uint64_t) ts.tv_sec * 1000000u + (uint64_t) ts.tv_nsec / 1000u;
+    rkb_fs_tick_at(now_us);
+    return now_us;
 }
 
 static int cmp_u32(const void *a, const void *b) {

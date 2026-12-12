@@ -303,7 +303,16 @@ static void bench(void) {
 #endif
 }
 
+static void test_tick_returns_monotonic_timestamp(void) {
+    rkb_fs_reset();
+    uint64_t first = rkb_fs_tick();
+    uint64_t second = rkb_fs_tick();
+    CHECK(first > 0, "tick returns a monotonic timestamp");
+    CHECK(second >= first, "tick timestamps do not go backwards");
+}
+
 int main(void) {
+    test_tick_returns_monotonic_timestamp();
     test_constant_frames();
     test_slow_frames_show_in_lows_not_in_average();
     test_hitches_are_counted();

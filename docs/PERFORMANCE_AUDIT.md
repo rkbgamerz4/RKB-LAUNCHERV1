@@ -1,8 +1,8 @@
 # RKB performance audit (static, source-based)
 
-Method: read-only inspection of the source (renderer selection, swap/vsync handling, environment variables, thread handling,
-JVM arguments, the profile code added earlier). **No device measurements exist yet**, so every impact below is a hypothesis to be
-tested with `docs/BENCHMARK_PROCEDURE.md`. Nothing here claims a speed-up.
+Method: source inspection of renderer selection, swap/vsync handling, environment variables, thread handling, JVM arguments,
+and the performance profiles, plus a narrow native clock-path microbenchmark on an MT6769 Android device. No Minecraft gameplay
+sessions have been measured; the microbenchmark does not establish gameplay FPS or identify the game's rendering bottleneck.
 
 ## Pipeline map
 Minecraft (HotSpot JVM) -> LWJGL/GLFW bridge -> GL layer chosen in Settings > Renderer: GL4ES, NG-GL4ES (GL to GLES), Kopper/Zink (GL to Vulkan),
@@ -13,7 +13,7 @@ The launcher controls: JVM arguments, native environment variables, renderer cho
 ## Findings
 | # | Area | Finding (evidence) | Why it matters | Status |
 |---|---|---|---|---|
-| 1 | Measurement | The only FPS signal is a once-per-second swap counter that uses `time(NULL)` (`egl_bridge.c` `calculateFPS`). No frame-time data. | Averages hide stutter; 1% lows, hitches and frame pacing were invisible, so GC pauses, shader compiles and thermal drops could not be told apart. | **Implemented**: native per-frame recorder (see below) |
+| 1 | Per-frame overhead | `calculateFPS()` previously called `time(NULL)` on every swap in addition to the frame recorder's monotonic clock read. It now derives the once-per-second counter from the recorder timestamp. | Removes one redundant clock read per swap. A device-native microbenchmark measured 243.8 ns versus 136.4 ns per recorder/counter iteration (five-run medians); at 200 swaps/s this is about 21 microseconds saved per second, not a meaningful gameplay-FPS claim. | **Implemented; gameplay impact unmeasured** |
 | 2 | What "FPS" means | The counter counts buffer swaps. Swap interval is forced to 0 unless "VSync in Zink" is on (`egl_bridge.c`, `swap_interval_no_egl.c`). VMActivity asks for the display's highest refresh-rate mode. | A swap rate above the panel's refresh rate is rendered but not displayed (wasted GPU, heat, battery). The 150-400 FPS targets are swap rates; visible smoothness is bounded by the panel and by 1% lows. | Documented; targets must be judged with 1% lows |
 | 3 | Renderer | Six renderers, no per-device recommendation (`game/renderer/renderers/*`, `renderer` setting defaults to empty). The GL translation layer runs on the render thread and is usually the biggest CPU/GPU lever. | Likely the largest single factor on most phones. | Candidate: A/B per device. Not auto-switched (compatibility risk) |
 | 4 | GPU fill rate | `resolutionRatio` (default 100%) exists. | Strong lever when GPU-bound (check: FPS rises when the ratio drops). | Candidate: measure; not forced (you asked not to force low settings) |
@@ -27,7 +27,7 @@ The launcher controls: JVM arguments, native environment variables, renderer cho
 | 11 | Startup | Launcher-side stages are traced (`RkbLaunchTrace`); in-game resource reload is Minecraft's. Dynamic CDS archives are unsafe here (no clean JVM exit). | - | Measured, not changed |
 
 ## Implemented in this step
-- `jni/rkb_frame_stats.c/.h`: lock-free ring of the last 32,768 frame intervals, one `clock_gettime` per swap, hooked into `calculateFPS()`.
+- `jni/rkb_frame_stats.c/.h`: lock-free ring of the last 32,768 frame intervals, one monotonic clock read per swap, hooked into `calculateFPS()`. The once-per-second counter reuses that timestamp instead of making a second clock call.
   Reports average FPS, **1% low** (FPS at the 99th-percentile frame time), **0.1% low**, median, worst frame, hitches over 50 ms and stalls over 1 s.
   Gaps over 1 s (loading screens) are excluded from the distribution so they cannot hide or fake results.
 - `RkbFrameStats` (Kotlin) reads it every 5 s and when the game screen closes; it is stored with the session and shown in the existing Performance card ("not measured" when unavailable).

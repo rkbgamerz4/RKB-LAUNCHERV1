@@ -43,7 +43,8 @@ typedef struct {
 void rkb_fs_reset(void);
 /* now_us: monotonic microseconds (exposed for tests). */
 void rkb_fs_tick_at(uint64_t now_us);
-void rkb_fs_tick(void);
+/* Records a frame and returns its monotonic timestamp in microseconds. */
+uint64_t rkb_fs_tick(void);
 /*
  * Returns 1 only when the copied intervals form a coherent view of one captured
  * ring window from one session. For a partially filled ring, appends are allowed

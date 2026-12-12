@@ -27,7 +27,6 @@
 #include <string.h>
 #include <environ/environ.h>
 #include <android/dlext.h>
-#include <time.h>
 #include "utils.h"
 #include "ctxbridges/bridge_tbl.h"
 #include "ctxbridges/osm_bridge.h"
@@ -311,12 +310,11 @@ void* maybe_load_vulkan() {
 
 static int frameCount = 0;
 static int fps = 0;
-static time_t lastTime = 0;
+static uint64_t lastTime = 0;
 
 void calculateFPS() {
-    rkb_fs_tick(); /* RKB: per-frame timing for 1% lows (one clock_gettime, no locks) */
+    uint64_t currentTime = rkb_fs_tick() / 1000000u; /* RKB: share the frame recorder's monotonic clock */
     frameCount++;
-    time_t currentTime = time(NULL);
 
     if (currentTime != lastTime) {
         lastTime = currentTime;
