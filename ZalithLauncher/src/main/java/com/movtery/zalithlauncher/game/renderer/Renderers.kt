@@ -93,7 +93,7 @@ object Renderers {
      */
     fun setCurrentRenderer(uniqueIdentifier: String, retryToFirstOnFailure: Boolean = true) {
         if (!isInitialized) throw IllegalStateException("Uninitialized renderer!")
-        currentRenderer = renderers.find { it.getUniqueIdentifier() == uniqueIdentifier } ?: run {
+        currentRenderer = resolveRendererIdentifier(renderers, uniqueIdentifier) ?: run {
             if (retryToFirstOnFailure) {
                 val renderer = renderers[0]
                 Logger.warning(TAG, "Incompatible renderer $uniqueIdentifier will be replaced with ${renderer.getUniqueIdentifier()} (${renderer.getRendererName()})")

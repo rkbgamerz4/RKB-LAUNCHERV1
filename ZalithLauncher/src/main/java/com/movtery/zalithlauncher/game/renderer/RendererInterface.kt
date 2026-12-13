@@ -33,6 +33,11 @@ interface RendererInterface {
     fun getUniqueIdentifier(): String
 
     /**
+     * 获取旧版本配置中使用的渲染器标识
+     */
+    fun getLegacyIdentifiers(): Set<String> = emptySet()
+
+    /**
      * 获取渲染器的名称
      */
     fun getRendererName(): String
@@ -81,4 +86,13 @@ interface RendererInterface {
      * 获取EGL名称
      */
     fun getRendererEGL(): String? = null
+}
+
+internal fun resolveRendererIdentifier(
+    renderers: List<RendererInterface>,
+    identifier: String
+): RendererInterface? {
+    renderers.firstOrNull { it.getUniqueIdentifier() == identifier }?.let { return it }
+    renderers.firstOrNull { identifier in it.getLegacyIdentifiers() }?.let { return it }
+    return renderers.firstOrNull { it.getRendererId() == identifier }
 }
