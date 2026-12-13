@@ -528,10 +528,20 @@ private fun setRendererEnv(envMap: MutableMap<String, String>, version: Version)
 
     if (renderer != GL4ESRenderer && renderer != NGGL4ESRenderer) {
         envMap["MESA_LOADER_DRIVER_OVERRIDE"] = "zink"
-        envMap["MESA_GLSL_CACHE_DIR"] = PathManager.DIR_CACHE.absolutePath
+        val shaderCacheDir = File(PathManager.DIR_FILES_PRIVATE, "shadercache")
+        if (shaderCacheDir.ensureDirectorySilently()) {
+            fun setDefault(key: String, value: String) {
+                if (!envMap.containsKey(key)) envMap[key] = value
+            }
+            setDefault("MESA_SHADER_CACHE_DIR", shaderCacheDir.absolutePath)
+            setDefault("MESA_GLSL_CACHE_DIR", shaderCacheDir.absolutePath)
+            setDefault("MESA_SHADER_CACHE_MAX_SIZE", "1G")
+            setDefault("MESA_GLSL_CACHE_MAX_SIZE", "1G")
+            setDefault("MESA_DISK_CACHE_SINGLE_FILE", "1")
+        }
         envMap["MESA_GL_VERSION_OVERRIDE"] = "4.6"
         envMap["MESA_GLSL_VERSION_OVERRIDE"] = "460"
-        envMap["force_glsl_extensions_warn"] = "true"
+        if (AllSettings.dumpShaders.getValue()) envMap["force_glsl_extensions_warn"] = "true"
         envMap["allow_higher_compat_version"] = "true"
         envMap["allow_glsl_extension_directive_midshader"] = "true"
         envMap["LIB_MESA_NAME"] = getRendererLibrary() ?: "null"

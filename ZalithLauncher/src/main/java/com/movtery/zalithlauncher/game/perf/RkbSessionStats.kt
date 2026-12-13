@@ -190,10 +190,12 @@ object RkbSessionStats {
                                 partial.append(String(buf, 0, n, Charsets.UTF_8))
                             }
                         }
-                        var nl = partial.indexOf("\n")
-                        while (nl >= 0) {
-                            val line = partial.substring(0, nl)
-                            partial.delete(0, nl + 1)
+                        var lineStart = 0
+                        while (true) {
+                            val newline = partial.indexOf("\n", lineStart)
+                            if (newline < 0) break
+                            val line = partial.substring(lineStart, newline)
+                            lineStart = newline + 1
                             if (!minecraftSeen && RkbLogMilestones.isMinecraftLogLine(line)) {
                                 minecraftSeen = true
                                 com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("first_minecraft_log_observed")
@@ -201,8 +203,8 @@ object RkbSessionStats {
                                 RkbPerfGuard.clearPending(dir())
                             }
                             handleLine(l, line, now)
-                            nl = partial.indexOf("\n")
                         }
+                        partial.delete(0, lineStart)
                     }
                 }
                 if (receivedLogBytes) com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.flushPending()
