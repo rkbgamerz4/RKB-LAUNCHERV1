@@ -7,6 +7,7 @@
 #include "utils.h"
 #include "logger/logger.h"
 #include "sdl_hook.h"
+#include "rkb_render_stats.h"
 
 #include <bytehook.h>
 #include <dlfcn.h>
@@ -37,6 +38,7 @@ void *SDL_EGL_GetProcAddress(const char *proc);
 
 // egl_bridge.c（libpojavexec.so），SDL 路径下经 EGL 交换代理计帧
 void calculateFPS(void);
+void rkbLogRendererInfo(const char *path);
 
 // input_bridge_v3.c（libpojavexec.so），SDL 主窗口创建/销毁时同步指针，供文本输入通道判定渲染路径
 void sdlBridgeSetPrimaryWindow(struct SDL_Window *window);
@@ -257,7 +259,14 @@ static EGLBoolean proxyEglSwapBuffers(EGLDisplay dpy, void *surface) {
         return 0;
     }
     calculateFPS();
-    return sOrigEglSwapBuffers(dpy, surface);
+    rkbLogRendererInfo("sdl_egl");
+    rkb_render_stats_set_backend(RKB_RENDER_BACKEND_SDL_EGL);
+    rkb_render_stats_frame_begin();
+    uint64_t start = rkb_render_stats_stage_begin();
+    EGLBoolean result = sOrigEglSwapBuffers(dpy, surface);
+    rkb_render_stats_stage_end(RKB_RENDER_STAGE_EGL_SWAP, start);
+    rkb_render_stats_frame_end();
+    return result;
 }
 
 // EGL 函数解析出口统一注入代理（bytehook 层与 dlsym 代理层共用）

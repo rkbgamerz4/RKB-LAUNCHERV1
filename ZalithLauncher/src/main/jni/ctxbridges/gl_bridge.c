@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include "gl_bridge.h"
 #include "egl_loader.h"
+#include "../rkb_render_stats.h"
 
 //
 // Created by maks on 17.09.2022.
@@ -208,6 +209,7 @@ void gl_make_current(gl_render_window_t* bundle) {
 }
 
 void gl_swap_buffers() {
+    rkb_render_stats_set_backend(RKB_RENDER_BACKEND_EGL_GL);
     if (currentBundle->state == STATE_RENDERER_NEW_WINDOW)
     {
         eglMakeCurrent_p(g_EglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
@@ -216,8 +218,11 @@ void gl_swap_buffers() {
         currentBundle->state = STATE_RENDERER_ALIVE;
     }
 
-    if (currentBundle->surface != NULL)
-        if (!eglSwapBuffers_p(g_EglDisplay, currentBundle->surface) && eglGetError_p() == EGL_BAD_SURFACE)
+    if (currentBundle->surface != NULL) {
+        uint64_t swap_start = rkb_render_stats_stage_begin();
+        EGLBoolean swapped = eglSwapBuffers_p(g_EglDisplay, currentBundle->surface);
+        rkb_render_stats_stage_end(RKB_RENDER_STAGE_EGL_SWAP, swap_start);
+        if (!swapped && eglGetError_p() == EGL_BAD_SURFACE)
         {
             eglMakeCurrent_p(g_EglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
             currentBundle->newNativeSurface = NULL;
@@ -229,6 +234,7 @@ void gl_swap_buffers() {
             }
             __android_log_print(ANDROID_LOG_INFO, g_LogTag, "The window has died, awaiting window change");
         }
+    }
 
 }
 

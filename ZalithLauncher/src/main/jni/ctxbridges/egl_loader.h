@@ -24,6 +24,8 @@ extern EGLContext (*eglCreateContext_p) (EGLDisplay dpy, EGLConfig config, EGLCo
 extern EGLBoolean (*eglSwapInterval_p) (EGLDisplay dpy, EGLint interval);
 extern EGLSurface (*eglGetCurrentSurface_p) (EGLint readdraw);
 extern EGLBoolean (*eglQuerySurface_p)(EGLDisplay display, EGLSurface surface, EGLint attribute, EGLint * value);
+extern EGLDisplay (*eglGetCurrentDisplay_p) (void);
+extern const char *(*eglQueryString_p) (EGLDisplay dpy, EGLint name);
 extern __eglMustCastToProperFunctionPointerType (*eglGetProcAddress_p) (const char *procname);
 
 void dlsym_EGL();

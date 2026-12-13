@@ -22,6 +22,8 @@ LOCAL_SRC_FILES := \
     egl_bridge.c \
     rkb_frame_stats.c \
     rkb_frame_stats_jni.c \
+    rkb_render_stats.c \
+    rkb_render_stats_jni.c \
     ctxbridges/br_loader.c \
     ctxbridges/gl_bridge.c \
     ctxbridges/osm_bridge.c \

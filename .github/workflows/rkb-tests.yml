@@ -18,6 +18,8 @@ jobs:
           sdkmanager "platforms;android-37.2" "ndk;25.2.9519653" "cmake;3.22.1" || sdkmanager "platforms;android-37" "ndk;25.2.9519653"
       # Native frame-time recorder: plain, ASan+UBSan and TSan builds
       - name: Native frame-stats tests
+        id: native
+        continue-on-error: true
         run: |
           cd ZalithLauncher/src/test/native
           J=../../main/jni
@@ -26,6 +28,10 @@ jobs:
             ./fs_test
             gcc -std=c11 -Wall -Wextra -O1 -g $f -I$J rkb_log_buffer_test.c -o log_buffer_test
             ./log_buffer_test
+          done
+          for f in "" "-fsanitize=address,undefined" "-fsanitize=thread"; do
+            gcc -std=c11 -Wall -Wextra -O1 -g $f -pthread -I$J rkb_render_stats_test.c $J/rkb_render_stats.c -o render_stats_test
+            ./render_stats_test
           done
       # App-module tests (navigation, backgrounds, performance profiles) and the Pojav controls compatibility tests.
       - name: Run unit tests
@@ -39,3 +45,8 @@ jobs:
           path: |
             ZalithLauncher/build/reports/tests/
             LayerController/build/reports/tests/
+            ZalithLauncher/build/test-results/
+            LayerController/build/test-results/
+      - name: Require native sanitizer success
+        if: always() && steps.native.outcome == 'failure'
+        run: exit 1

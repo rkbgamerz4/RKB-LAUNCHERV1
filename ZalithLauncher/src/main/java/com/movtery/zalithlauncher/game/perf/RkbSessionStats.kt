@@ -94,7 +94,9 @@ object RkbSessionStats {
         /** Peak resident memory of the game process in MB (null when not measured). */
         val peakRssMb: Long? = null,
         /** Display refresh rate during the session (null when unknown). */
-        val refreshHz: Float? = null
+        val refreshHz: Float? = null,
+        val rendererInfo: String? = null,
+        val render: RkbRenderStats.Snapshot? = null
     )
 
     /** Mutable state of the running session; every access is synchronized on the instance. */
@@ -107,8 +109,10 @@ object RkbSessionStats {
         var worldStartAt: Long? = null
         var lastWorldLoad: Long? = null
         var maxThermal: Int? = null
-        val fps = ArrayList<Int>()
+        val fps = RkbFpsHistogram()
         @Volatile var frame: RkbFrameStats.Snapshot? = null
+        @Volatile var render: RkbRenderStats.Snapshot? = null
+        var rendererInfo: String? = null
     }
 
     private val fileLock = Any()
@@ -151,6 +155,7 @@ object RkbSessionStats {
             // between VMActivity instances. Clear its ring before this session can render;
             // otherwise a short session can report frames from the previous game run.
             RkbFrameStats.reset()
+            RkbRenderStats.reset()
             context = appContext.applicationContext
             val now = System.currentTimeMillis()
             val l = Live(now, takePressTime(now), RkbDeviceProbe.refreshRateHz(appContext))
@@ -206,7 +211,7 @@ object RkbSessionStats {
                     val f = runCatching { CallbackBridge.getCurrentFps() }.getOrDefault(0)
                     val proc = sampler.sample(now)
                     synchronized(l) {
-                        if (f > 0) l.fps += f
+                        l.fps.add(f)
                         l.maxThermal = maxOfNullable(l.maxThermal, thermalNow())
                         proc.coresBusy?.let { l.cpuSum += it; l.cpuSamples++ }
                         proc.rssKb?.let { if (it > l.peakRssKb) l.peakRssKb = it }
@@ -215,6 +220,7 @@ object RkbSessionStats {
                 if (now - lastSave >= 5_000) {
                     lastSave = now
                     RkbFrameStats.read()?.let { l.frame = it } // sorts <= 32768 numbers, off the render thread
+                    RkbRenderStats.read()?.let { l.render = it }
                     save(l)
                 }
                 // faster polling only while startup milestones are still pending
@@ -226,6 +232,9 @@ object RkbSessionStats {
     }
 
     private fun handleLine(l: Live, line: String, now: Long) {
+        if (line.startsWith("RKB_RENDERER_INFO ")) {
+            synchronized(l) { l.rendererInfo = line.removePrefix("RKB_RENDERER_INFO ").replace('\t', ' ') }
+        }
         val m = RkbLogMilestones.match(line) ?: return
         when (m) {
             RkbMilestone.GameMain -> com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("minecraft_setting_user_log_observed")
@@ -261,6 +270,7 @@ object RkbSessionStats {
         live = null
         if (l != null) {
             RkbFrameStats.read()?.let { l.frame = it }
+            RkbRenderStats.read()?.let { l.render = it }
             save(l)
         }
         j?.cancel()
@@ -284,16 +294,20 @@ object RkbSessionStats {
             listOf(
                 l.id, version.replace('\t', ' '), profile, xmxMb, extraArgs.replace('\t', ' '),
                 l.gameMain ?: "", l.soundReady ?: "", l.lastWorldLoad ?: "",
-                if (l.fps.isEmpty()) "" else l.fps.average().toInt(),
-                RkbLogMilestones.percentile(l.fps, 5) ?: "",
-                l.fps.maxOrNull() ?: "", l.fps.size, l.maxThermal ?: "",
+                l.fps.average() ?: "",
+                l.fps.percentile(5) ?: "",
+                l.fps.maximum() ?: "", l.fps.size, l.maxThermal ?: "",
                 // columns 13..22: per-frame timing (empty when not measured)
                 l.frame?.frames ?: "", l.frame?.avgFps ?: "", l.frame?.low1Fps ?: "", l.frame?.low01Fps ?: "",
                 l.frame?.p50Us ?: "", l.frame?.p99Us ?: "", l.frame?.p999Us ?: "", l.frame?.maxUs ?: "", l.frame?.hitches ?: "", l.frame?.stalls ?: "",
                 // columns 23..25: CPU cores busy x100, peak RSS MB, refresh rate x10 (empty when not measured)
                 if (l.cpuSamples == 0) "" else Math.round(l.cpuSum / l.cpuSamples * 100),
                 if (l.peakRssKb == 0L) "" else l.peakRssKb / 1024,
-                l.refreshHz?.let { Math.round(it * 10) } ?: ""
+                l.refreshHz?.let { Math.round(it * 10) } ?: "",
+                l.rendererInfo ?: "", l.render?.backendName ?: "", l.render?.sampledFrames ?: "",
+                *(l.render?.stages ?: emptyList()).flatMap { stage ->
+                    listOf(stage.samples, stage.meanNs, stage.maxNs)
+                }.toTypedArray()
             ).joinToString("\t")
         }
         synchronized(fileLock) {
@@ -325,10 +339,17 @@ object RkbSessionStats {
                     frame = parseFrame(p),
                     cpuCores = p.getOrNull(23)?.toLongOrNull()?.let { it / 100.0 },
                     peakRssMb = p.getOrNull(24)?.toLongOrNull(),
-                    refreshHz = p.getOrNull(25)?.toLongOrNull()?.let { it / 10f }
+                    refreshHz = p.getOrNull(25)?.toLongOrNull()?.let { it / 10f },
+                    rendererInfo = p.getOrNull(26)?.takeIf { it.isNotBlank() },
+                    render = parseRender(p)
                 )
             }
         }.getOrDefault(emptyList())
+    }
+
+    private fun parseRender(p: List<String>): RkbRenderStats.Snapshot? {
+        if (p.size < 47) return null
+        return RkbRenderStats.parseColumns(p.subList(27, 47))
     }
 
     /** Columns 13..22 (older files simply do not have them). */

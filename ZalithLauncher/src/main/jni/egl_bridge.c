@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 
 #include <stdbool.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +16,7 @@
 #include "ctxbridges/osmesa_loader.h"
 #include "ctxbridges/renderer_config.h"
 #include "ctxbridges/virgl_bridge.h"
+#include "rkb_render_stats.h"
 #include "driver_helper/nsbypass.h"
 
 #ifdef GLES_TEST
@@ -44,6 +46,7 @@
 EGLConfig config;
 struct PotatoBridge potatoBridge;
 
+static atomic_bool rendererInfoLogged;
 // MC 最近一次请求的交换间隔；-1 表示尚未请求
 static int lastSwapInterval = -1;
 
@@ -135,6 +138,9 @@ void load_vulkan() {
 int pojavInitOpenGL() {
     const char *renderer = getenv("POJAV_RENDERER");
 
+    rkb_render_stats_reset();
+    rkb_render_stats_set_backend(RKB_RENDER_BACKEND_UNKNOWN);
+    atomic_store_explicit(&rendererInfoLogged, false, memory_order_relaxed);
     if (!strncmp("opengles", renderer, 8))
     {
         pojav_environ->config_renderer = RENDERER_GL4ES;
@@ -260,8 +266,73 @@ EXTERNAL_API void pojavSetWindowHint(int hint, int value) {
     }
 }
 
+static void sanitizeRendererValue(char *out, size_t capacity, const char *in) {
+    if (capacity == 0) return;
+    if (in == NULL) in = "unavailable";
+    size_t i = 0;
+    for (; in[i] != '\0' && i + 1 < capacity; i++) {
+        char ch = in[i];
+        out[i] = ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                  (ch >= '0' && ch <= '9') || ch == '.' || ch == '_' ||
+                  ch == '-' || ch == '+' || ch == '(' || ch == ')' || ch == ':') ? ch : '_';
+    }
+    out[i] = '\0';
+}
+
+void rkbLogRendererInfo(const char *path) {
+    if (atomic_load_explicit(&rendererInfoLogged, memory_order_relaxed)) return;
+    if (atomic_exchange_explicit(&rendererInfoLogged, true, memory_order_relaxed)) return;
+
+    const char *selected = getenv("POJAV_RENDERER");
+    const char *backend = "unknown";
+    switch (pojav_environ->config_renderer) {
+        case RENDERER_GL4ES: backend = "egl_gl_bridge"; break;
+        case RENDERER_VK_ZINK: backend = "osmesa_native_window"; break;
+        case RENDERER_VIRGL: backend = "virgl_osmesa_vtest"; break;
+        case RENDERER_VULKAN: backend = "vulkan_external"; break;
+    }
+
+    typedef const GLubyte *(*get_string_fn)(GLenum name);
+    get_string_fn get_string = NULL;
+    if ((pojav_environ->config_renderer == RENDERER_VK_ZINK ||
+         pojav_environ->config_renderer == RENDERER_VIRGL) && glGetString_p != NULL) {
+        get_string = (get_string_fn) glGetString_p;
+    } else if (eglGetProcAddress_p != NULL) {
+        get_string = (get_string_fn) eglGetProcAddress_p("glGetString");
+    }
+
+    const GLubyte *vendor = get_string ? get_string(0x1F00) : NULL;
+    const GLubyte *renderer = get_string ? get_string(0x1F01) : NULL;
+    const GLubyte *version = get_string ? get_string(0x1F02) : NULL;
+    const char *egl_vendor = "unavailable";
+    const char *egl_version = "unavailable";
+    if (eglGetCurrentDisplay_p != NULL && eglQueryString_p != NULL) {
+        EGLDisplay display = eglGetCurrentDisplay_p();
+        if (display != EGL_NO_DISPLAY) {
+            const char *value = eglQueryString_p(display, EGL_VENDOR);
+            if (value != NULL) egl_vendor = value;
+            value = eglQueryString_p(display, EGL_VERSION);
+            if (value != NULL) egl_version = value;
+        }
+    }
+
+    char safe_selected[96], safe_backend[96], safe_vendor[160], safe_renderer[160];
+    char safe_version[160], safe_egl_vendor[160], safe_egl_version[160];
+    sanitizeRendererValue(safe_selected, sizeof(safe_selected), selected);
+    sanitizeRendererValue(safe_backend, sizeof(safe_backend), backend);
+    sanitizeRendererValue(safe_vendor, sizeof(safe_vendor), (const char *) vendor);
+    sanitizeRendererValue(safe_renderer, sizeof(safe_renderer), (const char *) renderer);
+    sanitizeRendererValue(safe_version, sizeof(safe_version), (const char *) version);
+    sanitizeRendererValue(safe_egl_vendor, sizeof(safe_egl_vendor), egl_vendor);
+    sanitizeRendererValue(safe_egl_version, sizeof(safe_egl_version), egl_version);
+    printf("RKB_RENDERER_INFO path=%s selected=%s configured_backend=%s gl_vendor=%s gl_renderer=%s gl_version=%s egl_vendor=%s egl_version=%s\n",
+           path, safe_selected, safe_backend, safe_vendor, safe_renderer, safe_version, safe_egl_vendor, safe_egl_version);
+}
+
 EXTERNAL_API void pojavSwapBuffers() {
     calculateFPS();
+    rkbLogRendererInfo("pojav");
+    rkb_render_stats_frame_begin();
 
     if (pojav_environ->config_renderer == RENDERER_VK_ZINK
      || pojav_environ->config_renderer == RENDERER_GL4ES)
@@ -273,6 +344,7 @@ EXTERNAL_API void pojavSwapBuffers() {
     {
         virglSwapBuffers();
     }
+    rkb_render_stats_frame_end();
 
 }
 

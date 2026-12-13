@@ -6,6 +6,7 @@
 #include <environ/environ.h>
 #include <android/log.h>
 #include "osm_bridge.h"
+#include "../rkb_render_stats.h"
 
 static const char* g_LogTag = "GLBridge";
 static __thread osm_render_window_t* currentBundle;
@@ -117,21 +118,30 @@ void osm_make_current(osm_render_window_t* bundle) {
 }
 
 void osm_swap_buffers() {
+    rkb_render_stats_set_backend(RKB_RENDER_BACKEND_OSMESA);
     if(currentBundle->state == STATE_RENDERER_NEW_WINDOW) {
         osm_swap_surfaces(currentBundle);
         currentBundle->state = STATE_RENDERER_ALIVE;
     }
 
-    if(currentBundle->nativeSurface != NULL && !currentBundle->disable_rendering)
+    if(currentBundle->nativeSurface != NULL && !currentBundle->disable_rendering) {
+        uint64_t start = rkb_render_stats_stage_begin();
         if(ANativeWindow_lock(currentBundle->nativeSurface, &currentBundle->buffer, NULL) != 0)
             osm_release_window();
+        rkb_render_stats_stage_end(RKB_RENDER_STAGE_WINDOW_LOCK, start);
+    }
 
     osm_apply_current_ll();
+    uint64_t finish_start = rkb_render_stats_stage_begin();
     glFinish_p(); // this will force osmesa to write the last rendered image into the buffer
+    rkb_render_stats_stage_end(RKB_RENDER_STAGE_GL_FINISH, finish_start);
 
-    if(currentBundle->nativeSurface != NULL && !currentBundle->disable_rendering)
+    if(currentBundle->nativeSurface != NULL && !currentBundle->disable_rendering) {
+        uint64_t post_start = rkb_render_stats_stage_begin();
         if(ANativeWindow_unlockAndPost(currentBundle->nativeSurface) != 0)
             osm_release_window();
+        rkb_render_stats_stage_end(RKB_RENDER_STAGE_WINDOW_POST, post_start);
+    }
 }
 
 void osm_setup_window() {
