@@ -45,6 +45,14 @@ void rkb_render_stats_frame_begin(void);
 void rkb_render_stats_frame_end(void);
 uint64_t rkb_render_stats_stage_begin(void);
 void rkb_render_stats_stage_end(int stage, uint64_t start_ns);
+extern _Thread_local int rkb_render_stats_sampling_active;
+#define RKB_RENDER_STATS_FRAME_END() \
+    do { if (rkb_render_stats_sampling_active) rkb_render_stats_frame_end(); } while (0)
+#define RKB_RENDER_STATS_STAGE_BEGIN() \
+    (rkb_render_stats_sampling_active ? rkb_render_stats_stage_begin() : 0)
+#define RKB_RENDER_STATS_STAGE_END(stage, start_ns) \
+    do { uint64_t rkb_start_ns = (start_ns); \
+         if (rkb_start_ns != 0) rkb_render_stats_stage_end((stage), rkb_start_ns); } while (0)
 int rkb_render_stats_snapshot(rkb_render_snapshot *out);
 
 #endif

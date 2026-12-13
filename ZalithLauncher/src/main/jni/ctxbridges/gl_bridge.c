@@ -219,9 +219,9 @@ void gl_swap_buffers() {
     }
 
     if (currentBundle->surface != NULL) {
-        uint64_t swap_start = rkb_render_stats_stage_begin();
+        uint64_t swap_start = RKB_RENDER_STATS_STAGE_BEGIN();
         EGLBoolean swapped = eglSwapBuffers_p(g_EglDisplay, currentBundle->surface);
-        rkb_render_stats_stage_end(RKB_RENDER_STAGE_EGL_SWAP, swap_start);
+        RKB_RENDER_STATS_STAGE_END(RKB_RENDER_STAGE_EGL_SWAP, swap_start);
         if (!swapped && eglGetError_p() == EGL_BAD_SURFACE)
         {
             eglMakeCurrent_p(g_EglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);

@@ -11,6 +11,7 @@ static atomic_uint_fast64_t g_epoch = 1;
 static _Thread_local int frame_backend;
 static rkb_render_snapshot g_snapshot;
 static _Thread_local uint64_t frame_epoch;
+_Thread_local int rkb_render_stats_sampling_active;
 static _Thread_local unsigned frame_count;
 static _Thread_local uint64_t frame_start;
 static _Thread_local rkb_render_stage_snapshot frame_stages[RKB_RENDER_STAGE_COUNT];
@@ -33,14 +34,15 @@ void rkb_render_stats_set_backend(int backend) {
 }
 
 void rkb_render_stats_frame_begin(void) {
-    uint64_t epoch = atomic_load_explicit(&g_epoch, memory_order_acquire);
-    if (epoch != frame_epoch) {
-        frame_epoch = epoch;
-        frame_count = 0;
-    }
-    frame_count = (frame_count + 1) % RKB_RENDER_SAMPLE_INTERVAL;
-    frame_start = frame_count == 0 ? monotonic_ns() : 0;
-    if (frame_start != 0) memset(frame_stages, 0, sizeof(frame_stages));
+    rkb_render_stats_sampling_active = 0;
+    frame_start = 0;
+    if (++frame_count < RKB_RENDER_SAMPLE_INTERVAL) return;
+    frame_count = 0;
+    frame_epoch = atomic_load_explicit(&g_epoch, memory_order_acquire);
+    frame_start = monotonic_ns();
+    if (frame_start == 0) return;
+    memset(frame_stages, 0, sizeof(frame_stages));
+    rkb_render_stats_sampling_active = 1;
 }
 
 uint64_t rkb_render_stats_stage_begin(void) {
@@ -62,6 +64,7 @@ void rkb_render_stats_frame_end(void) {
     if (frame_start == 0) return;
     rkb_render_stats_stage_end(RKB_RENDER_STAGE_SWAP_TOTAL, frame_start);
     frame_start = 0;
+    rkb_render_stats_sampling_active = 0;
     if (pthread_mutex_trylock(&g_lock) != 0) return;
     if (frame_epoch == atomic_load_explicit(&g_epoch, memory_order_acquire)) {
         g_snapshot.backend = frame_backend;

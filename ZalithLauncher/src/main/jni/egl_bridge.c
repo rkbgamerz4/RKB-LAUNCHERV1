@@ -344,7 +344,7 @@ EXTERNAL_API void pojavSwapBuffers() {
     {
         virglSwapBuffers();
     }
-    rkb_render_stats_frame_end();
+    RKB_RENDER_STATS_FRAME_END();
 
 }
 

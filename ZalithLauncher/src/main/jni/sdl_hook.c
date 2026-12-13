@@ -262,10 +262,10 @@ static EGLBoolean proxyEglSwapBuffers(EGLDisplay dpy, void *surface) {
     rkbLogRendererInfo("sdl_egl");
     rkb_render_stats_set_backend(RKB_RENDER_BACKEND_SDL_EGL);
     rkb_render_stats_frame_begin();
-    uint64_t start = rkb_render_stats_stage_begin();
+    uint64_t start = RKB_RENDER_STATS_STAGE_BEGIN();
     EGLBoolean result = sOrigEglSwapBuffers(dpy, surface);
-    rkb_render_stats_stage_end(RKB_RENDER_STAGE_EGL_SWAP, start);
-    rkb_render_stats_frame_end();
+    RKB_RENDER_STATS_STAGE_END(RKB_RENDER_STAGE_EGL_SWAP, start);
+    RKB_RENDER_STATS_FRAME_END();
     return result;
 }
 

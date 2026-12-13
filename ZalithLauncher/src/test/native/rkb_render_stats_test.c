@@ -14,6 +14,8 @@ static void test_backend_and_sampled_stages(void) {
     rkb_render_stats_set_backend(RKB_RENDER_BACKEND_OSMESA);
     for (unsigned index = 0; index < RKB_RENDER_SAMPLE_INTERVAL * 3; index++) {
         rkb_render_stats_frame_begin();
+        CHECK(rkb_render_stats_sampling_active == ((index + 1) % RKB_RENDER_SAMPLE_INTERVAL == 0),
+              "sampling instrumentation is active only at the configured interval");
         uint64_t start = rkb_render_stats_stage_begin();
         rkb_render_stats_stage_end(RKB_RENDER_STAGE_GL_FINISH, start);
         rkb_render_stats_frame_end();

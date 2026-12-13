@@ -125,22 +125,22 @@ void osm_swap_buffers() {
     }
 
     if(currentBundle->nativeSurface != NULL && !currentBundle->disable_rendering) {
-        uint64_t start = rkb_render_stats_stage_begin();
+        uint64_t start = RKB_RENDER_STATS_STAGE_BEGIN();
         if(ANativeWindow_lock(currentBundle->nativeSurface, &currentBundle->buffer, NULL) != 0)
             osm_release_window();
-        rkb_render_stats_stage_end(RKB_RENDER_STAGE_WINDOW_LOCK, start);
+        RKB_RENDER_STATS_STAGE_END(RKB_RENDER_STAGE_WINDOW_LOCK, start);
     }
 
     osm_apply_current_ll();
-    uint64_t finish_start = rkb_render_stats_stage_begin();
+    uint64_t finish_start = RKB_RENDER_STATS_STAGE_BEGIN();
     glFinish_p(); // this will force osmesa to write the last rendered image into the buffer
-    rkb_render_stats_stage_end(RKB_RENDER_STAGE_GL_FINISH, finish_start);
+    RKB_RENDER_STATS_STAGE_END(RKB_RENDER_STAGE_GL_FINISH, finish_start);
 
     if(currentBundle->nativeSurface != NULL && !currentBundle->disable_rendering) {
-        uint64_t post_start = rkb_render_stats_stage_begin();
+        uint64_t post_start = RKB_RENDER_STATS_STAGE_BEGIN();
         if(ANativeWindow_unlockAndPost(currentBundle->nativeSurface) != 0)
             osm_release_window();
-        rkb_render_stats_stage_end(RKB_RENDER_STAGE_WINDOW_POST, post_start);
+        RKB_RENDER_STATS_STAGE_END(RKB_RENDER_STAGE_WINDOW_POST, post_start);
     }
 }
 

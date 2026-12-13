@@ -15,6 +15,7 @@ static atomic_uint g_publishing;
 static atomic_flag g_reset_lock = ATOMIC_FLAG_INIT;
 static uint64_t g_last_us;             /* single writer only */
 static uint64_t g_seen_epoch;          /* single writer only */
+static uint64_t g_writer_count;         /* single writer only; mirrors g_count */
 
 void rkb_fs_reset(void) {
     /* Reset is rare; serialize reset callers without adding work to the frame path. */
@@ -36,6 +37,7 @@ static bool begin_publish(uint64_t epoch) {
     atomic_fetch_sub_explicit(&g_publishing, 1, memory_order_seq_cst);
     g_seen_epoch = publish_epoch;
     g_last_us = 0;
+    g_writer_count = 0;
     return false;
 }
 
@@ -49,9 +51,14 @@ void rkb_fs_tick_at(uint64_t now_us) {
     if (epoch & 1u) {
         g_seen_epoch = epoch;
         g_last_us = 0;
+        g_writer_count = 0;
         return;
     }
-    if (epoch != g_seen_epoch) { g_seen_epoch = epoch; g_last_us = 0; }
+    if (epoch != g_seen_epoch) {
+        g_seen_epoch = epoch;
+        g_last_us = 0;
+        g_writer_count = 0;
+    }
     if (g_last_us == 0) { g_last_us = now_us; return; }
     uint64_t delta = now_us - g_last_us;
     g_last_us = now_us;
@@ -62,7 +69,7 @@ void rkb_fs_tick_at(uint64_t now_us) {
         end_publish();
         return;
     }
-    uint64_t n = atomic_load_explicit(&g_count, memory_order_relaxed);
+    uint64_t n = g_writer_count;
 
 #if defined(RKB_FS_TEST_HOOKS)
     rkb_fs_test_checkpoint(RKB_FS_TEST_BEFORE_PUBLISH);
@@ -72,6 +79,7 @@ void rkb_fs_tick_at(uint64_t now_us) {
     if (!begin_publish(epoch)) return;
     atomic_store_explicit(&g_deltas[n & (RKB_FS_CAPACITY - 1)], (uint32_t) delta, memory_order_release);
     atomic_store_explicit(&g_count, n + 1, memory_order_release);
+    g_writer_count = n + 1;
     end_publish();
 }
 

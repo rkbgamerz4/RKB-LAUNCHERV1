@@ -211,12 +211,12 @@ void virglMakeCurrent(void *window) {
 
 void virglSwapBuffers() {
     rkb_render_stats_set_backend(RKB_RENDER_BACKEND_VIRGL);
-    uint64_t finish_start = rkb_render_stats_stage_begin();
+    uint64_t finish_start = RKB_RENDER_STATS_STAGE_BEGIN();
     glFinish_p();
-    rkb_render_stats_stage_end(RKB_RENDER_STAGE_GL_FINISH, finish_start);
-    uint64_t submit_start = rkb_render_stats_stage_begin();
+    RKB_RENDER_STATS_STAGE_END(RKB_RENDER_STAGE_GL_FINISH, finish_start);
+    uint64_t submit_start = RKB_RENDER_STATS_STAGE_BEGIN();
     vtest_swap_buffers_p();
-    rkb_render_stats_stage_end(RKB_RENDER_STAGE_VIRGL_SUBMIT, submit_start);
+    RKB_RENDER_STATS_STAGE_END(RKB_RENDER_STAGE_VIRGL_SUBMIT, submit_start);
 }
 
 void virglSwapInterval(int interval) {
