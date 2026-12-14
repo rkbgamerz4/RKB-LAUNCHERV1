@@ -1,27 +1,60 @@
 name: RKB Release APK (fast, R8-optimized)
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/arvex-performance-optimization]
+permissions:
+  contents: read
 jobs:
   build:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[release-only]')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
+      - uses: android-actions/setup-android@v4
       - name: Install SDK packages
         run: |
-          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          [ -x "$SDKM" ] || SDKM="$(ls -d $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager | head -1)"
-          yes | "$SDKM" --licenses > /dev/null || true
-          "$SDKM" "ndk;25.2.9519653" "cmake;3.22.1" || true
-          "$SDKM" "platforms;android-37.2" || "$SDKM" "platforms;android-37" || true
+          sdkmanager --licenses < <(yes)
+          sdkmanager "ndk;25.2.9519653" "cmake;3.22.1" "platforms;android-37.2" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
       - name: Build release APK (arm64)
         run: |
           chmod +x gradlew
           ./gradlew :ZalithLauncher:assembleRelease -Darch=arm64 --no-daemon --stacktrace
+      - name: Verify unsigned ARM64 Release candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          outputs=ZalithLauncher/build/outputs
+          test -s "$outputs/mapping/release/mapping.txt"
+          apks=("$outputs"/apk/release/*.apk)
+          test "${#apks[@]}" -eq 1
+          apk="${apks[0]}"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          unzip -tq "$apk"
+          "$tools/aapt" dump badging "$apk" > badging.txt
+          grep "^package: name='com.rkbgamerz.rkblauncher'" badging.txt
+          if grep '^application-debuggable' badging.txt; then exit 1; fi
+          if "$tools/apksigner" verify "$apk"; then exit 1; fi
+          unzip -q "$apk" 'lib/*' -d extracted
+          test "$(ls extracted/lib)" = arm64-v8a
+          libraries=(extracted/lib/arm64-v8a/*.so)
+          echo "Checking ${#libraries[@]} libraries"
+          for library in "${libraries[@]}"; do
+            readelf -h "$library" | grep -q 'Machine:.*AArch64'
+          done
+          readelf --dyn-syms --wide extracted/lib/arm64-v8a/libpojavexec.so > exports.txt
+          grep ' GLOBAL .* pojavSwapBuffers$' exports.txt
+          grep ' GLOBAL .* Java_com_movtery_zalithlauncher_bridge_LoggerBridge_start$' exports.txt
+          mkdir candidate
+          cp "$apk" candidate/ARVEX-Release-arm64-unsigned.apk
+          sha256sum candidate/*.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: rkb-launcher-release-arm64
-          path: ZalithLauncher/build/outputs/apk/release/*.apk
+          name: ARVEX-Release-arm64-unsigned
+          path: candidate/*.apk
+          if-no-files-found: error

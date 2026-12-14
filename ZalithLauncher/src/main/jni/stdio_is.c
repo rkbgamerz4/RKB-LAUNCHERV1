@@ -14,7 +14,6 @@
 
 #include "stdio_is.h"
 #include "rkb_log_buffer.h"
-#include "rkb_log_sync.h"
 
 //
 // Created by maks on 17.02.21.
@@ -60,9 +59,6 @@ static void *logger_thread() {
 
     ssize_t  rsize;
     char buf[2050];
-    RkbLogSync sync_queue = RKB_LOG_SYNC_INIT;
-    pthread_t sync_worker;
-    bool async_sync = pthread_create(&sync_worker, NULL, rkb_log_sync_worker, &sync_queue) == 0;
     uint64_t last_sync_ms = monotonic_ms();
 
     while ((rsize = read(pfd[0], buf, sizeof(buf)-1)) > 0)
@@ -85,13 +81,10 @@ static void *logger_thread() {
         if (now_ms - last_sync_ms >= 1000) {
             last_sync_ms = now_ms;
             pthread_mutex_lock(&log_fd_mutex);
-            if (latestlog_fd != -1 && (!async_sync || !rkb_log_sync_request(&sync_queue, latestlog_fd))) {
-                (void) fdatasync(latestlog_fd);
-            }
+            if (latestlog_fd != -1) (void) fdatasync(latestlog_fd);
             pthread_mutex_unlock(&log_fd_mutex);
         }
     }
-    if (async_sync) rkb_log_sync_stop(&sync_queue, sync_worker);
     pthread_mutex_lock(&log_fd_mutex);
     if (latestlog_fd != -1) (void) fdatasync(latestlog_fd);
     pthread_mutex_unlock(&log_fd_mutex);

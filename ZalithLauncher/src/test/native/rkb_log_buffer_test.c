@@ -1,6 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
 #include "rkb_log_buffer.h"
-#include "rkb_log_sync.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -63,30 +61,7 @@ static void test_capacity_length_is_rejected_without_writing(void) {
     for (size_t i = 0; i < sizeof(buffer); i++) CHECK(buffer[i] == 'b', "rejected input remains untouched");
 }
 
-static void test_sync_queue(void) {
-    RkbLogSync queue = RKB_LOG_SYNC_INIT;
-    FILE *log = tmpfile();
-    CHECK(log != NULL, "temporary log created");
-    if (!log) return;
-    int original = fileno(log);
-    CHECK(!rkb_log_sync_request(&queue, -1), "invalid descriptor requires fallback");
-    CHECK(rkb_log_sync_request(&queue, original), "first request queued");
-    int first = queue.pending;
-    CHECK(rkb_log_sync_request(&queue, original), "second request queued");
-    CHECK(fcntl(first, F_GETFD) == -1, "superseded descriptor released");
-    int pending = queue.pending;
-    fclose(log);
-    CHECK(fcntl(pending, F_GETFD) == FD_CLOEXEC, "queued descriptor survives rotation");
-    pthread_t worker;
-    int result = pthread_create(&worker, NULL, rkb_log_sync_worker, &queue);
-    CHECK(result == 0, "sync worker started");
-    if (result != 0) return;
-    rkb_log_sync_stop(&queue, worker);
-    CHECK(queue.pending == -1 && fcntl(pending, F_GETFD) == -1, "shutdown drains pending sync");
-}
-
 int main(void) {
-    test_sync_queue();
     test_partial_read_is_terminated_at_its_length();
     test_filter_still_rejects_a_complete_marker_in_the_read();
     test_filter_does_not_scan_past_the_read_boundary();

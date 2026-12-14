@@ -80,8 +80,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            // Release builds use the real release key when provided, otherwise the fixed debug key (installable, updatable)
-            signingConfig = signingConfigs.findByName("releaseBuild") ?: signingConfigs.getByName("rkbDebugKey")
+            signingConfig = signingConfigs.findByName("releaseBuild")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
