@@ -1,0 +1,105 @@
+name: ARVEX Release APK
+
+"on":
+  workflow_dispatch:
+  push:
+    branches: [feature/arvex-performance-optimization]
+    paths: [.github/workflows/arvex-release.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/feature/arvex-performance-optimization'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build ARM64 Release with R8
+        run: |
+          sdkmanager --licenses < <(yes)
+          sdkmanager 'ndk;25.2.9519653' 'cmake;3.22.1' 'platforms;android-37.2' 'build-tools;36.0.0'
+          sh gradlew :ZalithLauncher:assembleRelease -Darch=arm64 --no-daemon
+          test -s ZalithLauncher/build/outputs/mapping/release/mapping.txt
+      - name: Sign with production credentials when available
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RKB_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RKB_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RKB_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RKB_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          outputs=(ZalithLauncher/build/outputs/apk/release/*.apk)
+          test "${#outputs[@]}" -eq 1
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          if "$signer" verify "${outputs[0]}" >/dev/null 2>&1; then
+            echo '::error::Unexpected pre-signed Release APK'
+            exit 1
+          fi
+          mkdir verified
+          if [[ -z "$KEYSTORE_BASE64" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo '::warning::UNSIGNED APK. Production signing secrets are incomplete.'
+            cp "${outputs[0]}" verified/ARVEX-Release-ARM64-UNSIGNED.apk
+            echo 'SIGNING=UNSIGNED' >> "$GITHUB_ENV"
+            exit 0
+          fi
+          umask 077
+          store=$(mktemp "$RUNNER_TEMP/arvex.XXXXXX")
+          trap 'rm -f "$store"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$store"
+          "$signer" sign --ks "$store" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out verified/ARVEX-Release-ARM64.apk "${outputs[0]}"
+          echo 'SIGNING=SIGNED' >> "$GITHUB_ENV"
+      - name: Verify final APK and record SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(verified/*.apk)
+          test "${#files[@]}" -eq 1
+          apk=${files[0]}
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          unzip -tq "$apk"
+          "$tools/zipalign" -c 4 "$apk"
+          if [[ "$SIGNING" == SIGNED ]]; then
+            "$tools/apksigner" verify --print-certs "$apk" > certs.txt
+            debug_digest=$(keytool -exportcert -keystore ZalithLauncher/rkb-debug.jks -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
+            if grep -Ei "CN=Android Debug|$debug_digest" certs.txt; then
+              echo '::error::Rejected debug signing certificate'
+              exit 1
+            fi
+          fi
+          version=$(sed -n 's/^launcher_version_name=//p' ZalithLauncher/gradle.properties)
+          test -n "$version"
+          "$tools/aapt" dump badging "$apk" > manifest.txt
+          grep -F "package: name='com.rkbgamerz.rkblauncher' versionCode='$GITHUB_RUN_NUMBER' versionName='$version'" manifest.txt
+          if grep -q '^application-debuggable' manifest.txt; then exit 1; fi
+          unzip -q "$apk" 'lib/*' -d extracted
+          test "$(ls extracted/lib)" = arm64-v8a
+          libraries=(extracted/lib/arm64-v8a/*.so)
+          echo "Checking ${#libraries[@]} native libraries"
+          for library in "${libraries[@]}"; do
+            readelf -h "$library" | grep 'Machine:.*AArch64' >/dev/null
+          done
+          readelf --dyn-syms --wide extracted/lib/arm64-v8a/libpojavexec.so > exports.txt
+          for symbol in pojavSwapBuffers Java_com_movtery_zalithlauncher_bridge_LoggerBridge_start; do
+            awk -v symbol="$symbol" '$4=="FUNC" && $5=="GLOBAL" && $7!="UND" && $8==symbol {print; found=1} END {exit !found}' exports.txt
+          done
+          echo "### ARVEX $version ARM64 — $SIGNING" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARVEX-Release-ARM64
+          path: verified/*.apk
+          if-no-files-found: error
