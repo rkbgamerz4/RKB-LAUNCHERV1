@@ -366,7 +366,7 @@ object RkbSessionStats {
                 if (l.peakRssKb == 0L) "" else l.peakRssKb / 1024,
                 l.refreshHz?.let { Math.round(it * 10) } ?: "",
                 l.rendererInfo ?: "", l.render?.backendName ?: "", l.render?.sampledFrames ?: "",
-                *Array(18) { index ->
+                *Array<Any>(18) { index ->
                     val stage = stages.getOrNull(index / 3)
                     when (index % 3) {
                         0 -> stage?.samples
