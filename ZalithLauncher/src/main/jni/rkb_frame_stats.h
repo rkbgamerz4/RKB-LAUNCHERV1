@@ -38,6 +38,8 @@ typedef struct {
     uint64_t max_us;
     uint64_t hitches;    /* frames slower than RKB_FS_HITCH_US in the window */
     uint64_t stalls;     /* intervals longer than RKB_FS_STALL_US since the last reset */
+    uint64_t window_us, below100_us, below70_us;
+    uint64_t below90_us, over33;
 } rkb_frame_snapshot;
 
 void rkb_fs_reset(void);

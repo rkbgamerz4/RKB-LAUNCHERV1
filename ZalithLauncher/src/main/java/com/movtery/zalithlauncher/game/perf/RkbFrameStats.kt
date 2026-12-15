@@ -20,13 +20,20 @@ object RkbFrameStats {
         /** Frames slower than 50 ms. */
         val hitches: Long,
         /** Gaps longer than 1 s (loading screens etc.), excluded from the distribution. */
-        val stalls: Long
+        val stalls: Long,
+        val windowUs: Long? = null,
+        val below100Us: Long? = null,
+        val below70Us: Long? = null,
+        val below90Us: Long? = null,
+        val over33: Long? = null
     )
 
     fun read(): Snapshot? = runCatching {
-        val a = LongArray(10)
+        val a = LongArray(15) { -1L }
         if (!RkbFrameStatsNative.nativeSnapshot(a)) return null
-        Snapshot(a[0], a[1].toInt(), a[2].toInt(), a[3].toInt(), a[4], a[5], a[6], a[7], a[8], a[9])
+        Snapshot(a[0], a[1].toInt(), a[2].toInt(), a[3].toInt(), a[4], a[5], a[6], a[7], a[8], a[9],
+            a[10].takeIf { it >= 0 }, a[11].takeIf { it >= 0 }, a[12].takeIf { it >= 0 },
+            a[13].takeIf { it >= 0 }, a[14].takeIf { it >= 0 })
     }.getOrNull() // UnsatisfiedLinkError etc. -> not measured
 
     fun reset() { runCatching { RkbFrameStatsNative.nativeReset() } }

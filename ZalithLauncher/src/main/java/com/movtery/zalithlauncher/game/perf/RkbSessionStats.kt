@@ -96,8 +96,28 @@ object RkbSessionStats {
         /** Display refresh rate during the session (null when unknown). */
         val refreshHz: Float? = null,
         val rendererInfo: String? = null,
-        val render: RkbRenderStats.Snapshot? = null
-    )
+        val render: RkbRenderStats.Snapshot? = null,
+        val diagnostics: String? = null
+    ) {
+        fun report() = buildString {
+            appendLine("ARVEX $id · $version · $profile · display ${refreshHz ?: "n/a"} Hz")
+            appendLine("Configured Xmx $xmxMb MiB · optimizer args $extraArgs")
+            appendLine(diagnostics ?: "Additional diagnostics unavailable")
+            appendLine("Renderer ${rendererInfo ?: "n/a"} · backend ${render?.backendName ?: "n/a"}")
+            appendLine("Startup ${toGameMainMs ?: "n/a"} ms · world ${lastWorldLoadMs ?: "n/a"} ms")
+            appendLine("Sampled FPS avg $avgFps · peak $maxFps · positive samples $fpsSeconds")
+            frame?.let { timing ->
+                appendLine("Window ${timing.frames} intervals · FPS ${timing.avgFps} · 1% ${timing.low1Fps} · 0.1% ${timing.low01Fps}")
+                appendLine("Frame us median ${timing.p50Us} · P99 ${timing.p99Us} · worst ${timing.maxUs} · >1s gaps excluded ${timing.stalls}")
+            }
+            appendLine("CPU cores $cpuCores · peak RSS MiB $peakRssMb · peak thermal status $maxThermal")
+            val names = listOf("swap total", "EGL swap", "lock", "finish", "post", "VirGL submit")
+            render?.stages?.forEachIndexed { index, stage ->
+                if (stage.samples > 0) appendLine("${names[index]} wall ns mean ${stage.meanNs} max ${stage.maxNs} n=${stage.samples}")
+            }
+            append("Session includes loading and menus. Missing metrics unavailable. GPU execution and GC pauses unmeasured.")
+        }
+    }
 
     /** Mutable state of the running session; every access is synchronized on the instance. */
     private class Live(val id: Long, val pressedAt: Long?, val refreshHz: Float?) {
@@ -113,6 +133,8 @@ object RkbSessionStats {
         @Volatile var frame: RkbFrameStats.Snapshot? = null
         @Volatile var render: RkbRenderStats.Snapshot? = null
         var rendererInfo: String? = null
+        var heapBytes: Long? = null
+        var selectedPlugin: String? = null
     }
 
     private val fileLock = Any()
@@ -142,6 +164,12 @@ object RkbSessionStats {
         return RkbLogMilestones.usablePressTime(raw, now)
     }
 
+    fun noteRendererPlugin(packageName: String, versionName: String?) {
+        val session = live ?: return
+        val version = versionName?.filterNot { it.isISOControl() }?.take(80)
+        synchronized(session) { session.selectedPlugin = "$packageName ${version ?: "n/a"}" }
+    }
+
     /** Called with the final JVM decisions, right before the JVM is created. */
     fun noteLaunch(versionName: String, profileId: String, xmx: Int, added: List<String>) {
         version = versionName; profile = profileId; xmxMb = xmx; extraArgs = added.joinToString(" ")
@@ -157,6 +185,7 @@ object RkbSessionStats {
             RkbFrameStats.reset()
             RkbRenderStats.reset()
             context = appContext.applicationContext
+            noteLaunch("", RkbPerfProfile.Balanced.id, 0, emptyList())
             val now = System.currentTimeMillis()
             val l = Live(now, takePressTime(now), RkbDeviceProbe.refreshRateHz(appContext))
             live = l
@@ -175,6 +204,7 @@ object RkbSessionStats {
         var lastSave = System.currentTimeMillis()
         var minecraftSeen = false
         val partial = StringBuilder()
+        var buffer = ByteArray(4096)
         val sampler = RkbProcSampler()
         try {
             // Flush launcher-side boundaries once, then only when new Minecraft log bytes arrive.
@@ -187,12 +217,13 @@ object RkbSessionStats {
                     if (length > offset) {
                         RandomAccessFile(logFile, "r").use { raf ->
                             raf.seek(offset)
-                            val buf = ByteArray((length - offset).coerceAtMost(256 * 1024).toInt())
-                            val n = raf.read(buf)
+                            val count = (length - offset).coerceAtMost(256 * 1024).toInt()
+                            if (count > buffer.size) buffer = ByteArray(count)
+                            val n = raf.read(buffer, 0, count)
                             if (n > 0) {
                                 receivedLogBytes = true
                                 offset += n
-                                partial.append(String(buf, 0, n, Charsets.UTF_8))
+                                partial.append(String(buffer, 0, n, Charsets.UTF_8))
                             }
                         }
                         var lineStart = 0
@@ -216,7 +247,7 @@ object RkbSessionStats {
                 if (now - lastFpsSample >= 1000) {
                     lastFpsSample = now
                     val f = runCatching { CallbackBridge.getCurrentFps() }.getOrDefault(0)
-                    val proc = if (now - lastProcessSample >= (optimizer?.processSeconds ?: 1) * 1000L) {
+                    val proc = if (now - lastProcessSample >= (optimizer?.processSeconds ?: 2) * 1000L) {
                         lastProcessSample = now
                         sampler.sample(now)
                     } else null
@@ -229,7 +260,7 @@ object RkbSessionStats {
                         proc?.rssKb?.let { if (it > l.peakRssKb) l.peakRssKb = it }
                     }
                 }
-                if (now - lastSave >= (optimizer?.saveSeconds ?: 5) * 1000L) {
+                if (now - lastSave >= (optimizer?.saveSeconds ?: 20) * 1000L) {
                     lastSave = now
                     RkbFrameStats.read()?.let { l.frame = it }
                     RkbRenderStats.read()?.let { l.render = it }
@@ -237,15 +268,23 @@ object RkbSessionStats {
                 }
                 // faster polling only while startup milestones are still pending
                 val starting = synchronized(l) { l.soundReady } == null &&
-                    (optimizer == null || android.os.SystemClock.elapsedRealtime() - started < 90000)
-                delay(if (starting) 250L else 1000L)
+                    android.os.SystemClock.elapsedRealtime() - started < 90000
+                delay(when {
+                    starting -> 250L
+                    !ArvexOptimizer.foreground -> 3000L
+                    else -> 1000L
+                })
             }
         } finally {
-            save(l) // runs when the job is cancelled too
+            if (live === l) save(l)
         }
     }
 
     private fun handleLine(l: Live, line: String, now: Long, optimizer: ArvexOptimizer.Session?) {
+        if (line.startsWith("ARVEX_HEAP_BYTES ")) {
+            synchronized(l) { l.heapBytes = line.substringAfter(' ').trim().toLongOrNull() }
+            return
+        }
         if (line.startsWith("RKB_RENDERER_INFO ")) {
             synchronized(l) { l.rendererInfo = line.removePrefix("RKB_RENDERER_INFO ").replace('\t', ' ') }
         }
@@ -307,6 +346,12 @@ object RkbSessionStats {
 
     private fun save(l: Live) {
         val line = synchronized(l) {
+            val frame = l.frame
+            val stages = l.render?.stages.orEmpty()
+            val diagnostic = "Game max heap bytes ${l.heapBytes ?: "n/a"} · bridge ${CallbackBridge.windowWidth}x${CallbackBridge.windowHeight} · " +
+                "min positive FPS ${l.fps.percentile(0) ?: "n/a"} · interval window us ${frame?.windowUs ?: "n/a"} · " +
+                "time below 100/90/70 FPS (us) ${frame?.below100Us ?: "n/a"}/${frame?.below90Us ?: "n/a"}/${frame?.below70Us ?: "n/a"} · " +
+                "frames >33 ms ${frame?.over33 ?: "n/a"} · >50 ms ${frame?.hitches ?: "n/a"} · selected plugin ${l.selectedPlugin ?: "n/a"}"
             listOf(
                 l.id, version.replace('\t', ' '), profile, xmxMb, extraArgs.replace('\t', ' '),
                 l.gameMain ?: "", l.soundReady ?: "", l.lastWorldLoad ?: "",
@@ -321,9 +366,14 @@ object RkbSessionStats {
                 if (l.peakRssKb == 0L) "" else l.peakRssKb / 1024,
                 l.refreshHz?.let { Math.round(it * 10) } ?: "",
                 l.rendererInfo ?: "", l.render?.backendName ?: "", l.render?.sampledFrames ?: "",
-                *(l.render?.stages ?: emptyList()).flatMap { stage ->
-                    listOf(stage.samples, stage.meanNs, stage.maxNs)
-                }.toTypedArray()
+                *Array(18) { index ->
+                    val stage = stages.getOrNull(index / 3)
+                    when (index % 3) {
+                        0 -> stage?.samples
+                        1 -> stage?.meanNs
+                        else -> stage?.maxNs
+                    } ?: ""
+                }, diagnostic
             ).joinToString("\t")
         }
         synchronized(fileLock) {
@@ -357,7 +407,7 @@ object RkbSessionStats {
                     peakRssMb = p.getOrNull(24)?.toLongOrNull(),
                     refreshHz = p.getOrNull(25)?.toLongOrNull()?.let { it / 10f },
                     rendererInfo = p.getOrNull(26)?.takeIf { it.isNotBlank() },
-                    render = parseRender(p)
+                    render = parseRender(p), diagnostics = p.getOrNull(47)
                 )
             }
         }.getOrDefault(emptyList())

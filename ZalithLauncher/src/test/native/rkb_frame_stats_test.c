@@ -324,9 +324,45 @@ static void test_bucket_edges(void) {
     CHECK_EQ(snapshot.p99_us, 102399, "p99 at bucket end");
     CHECK_EQ(snapshot.p999_us, 102400, "p999 at next bucket");
     CHECK_EQ(snapshot.max_us, RKB_FS_STALL_US, "inclusive maximum");
+    start();
+    for (int index = 0; index < 1000; index++) frame(10240 + index);
+    CHECK(rkb_fs_snapshot(&snapshot), "shared bucket snapshot");
+    CHECK_EQ(snapshot.p50_us, 10739, "shared bucket median");
+    CHECK_EQ(snapshot.p99_us, 11229, "shared bucket p99");
+    CHECK_EQ(snapshot.p999_us, 11238, "shared bucket p999");
+}
+
+static void test_frame_budgets(void) {
+    start();
+    for (int index = 0; index < 100; index++) {
+        frame(10000);
+        frame(10001);
+        frame(14285);
+        frame(14286);
+    }
+    frame(RKB_FS_STALL_US + 1);
+    rkb_frame_snapshot snapshot = {0};
+    CHECK(rkb_fs_snapshot(&snapshot), "frame budget snapshot");
+    CHECK_EQ(snapshot.window_us, 4857200, "recorded time without stalls");
+    CHECK_EQ(snapshot.below100_us, 3857200, "strict 100 FPS threshold");
+    CHECK_EQ(snapshot.below70_us, 1428600, "strict 70 FPS threshold");
+    CHECK_EQ(snapshot.below90_us, 2857100, "90 FPS time between adjacent budgets");
+    start();
+    for (int index = 0; index < 100; index++) frame(11111);
+    frame(11112);
+    frame(33000);
+    frame(33001);
+    frame(50000);
+    frame(50001);
+    frame(RKB_FS_STALL_US + 1);
+    CHECK(rkb_fs_snapshot(&snapshot), "90 FPS and hitch boundaries");
+    CHECK_EQ(snapshot.below90_us, 177114, "strict 90 FPS time excluding stalls");
+    CHECK_EQ(snapshot.over33, 3, "strict 33 ms count");
+    CHECK_EQ(snapshot.hitches, 1, "strict 50 ms count");
 }
 
 int main(void) {
+    test_frame_budgets();
     test_bucket_edges();
     test_tick_returns_monotonic_timestamp();
     test_constant_frames();

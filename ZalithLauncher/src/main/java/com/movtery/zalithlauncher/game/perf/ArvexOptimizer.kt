@@ -51,12 +51,12 @@ object ArvexOptimizer {
             val plan = storage.current() ?: return
             val name = renderer(version) ?: return
             if (plan.graphics && (!version.isIsolation() || version.getVersionInfo()?.minecraftVersion != "1.21.11")) return
-            Session(plan, storage, name, RkbDeviceProbe.refreshRateHz(context)?.toInt())
+            Session(plan, storage, name)
         }.getOrNull()
     }
 
-    class Session(val plan: ArvexPlan, val storage: ArvexStore, val renderer: String, refresh: Int?) {
-        private val guard = FpsGuard(minOf(plan.mode.goal, refresh?.takeIf { it > 0 } ?: plan.mode.goal))
+    class Session(val plan: ArvexPlan, val storage: ArvexStore, val renderer: String) {
+        private val guard = FpsGuard(plan.mode.goal)
         private var readyAt = Long.MAX_VALUE
         private var reported = false
         internal var resolution by mutableStateOf(SessionResolution(plan))
@@ -66,10 +66,10 @@ object ArvexOptimizer {
             resolution = resolution.manual()
         }
 
-        val saveSeconds get() = if (guard.reduced) 60 else plan.mode.saveSeconds
+        val saveSeconds get() = if (guard.reduced) 60 else plan.checkpointSeconds
         val processSeconds get() = when {
             guard.reduced -> 5
-            plan.mode == PlayMode.Saver -> 4
+            plan.mode == PlayMode.Saver || plan.tier == RamTier.Light -> 4
             else -> 2
         }
 
@@ -86,14 +86,20 @@ object ArvexOptimizer {
             if (!plan.guard) return
             val now = SystemClock.elapsedRealtime()
             val playing = foreground && now >= readyAt && CallbackBridge.isGrabbing()
-            if (!guard.sample(now, fps, playing) || reported) return
-            reported = true
+            if (!guard.sample(now, fps, playing)) return
             runCatching {
-                storage.advise(when {
-                    info(context).lowMemory -> "Android reported low memory during a sustained drop. Close background apps before relaunching."
+                val memory = info(context)
+                val frames = RkbFrameStats.read()
+                val advice = when {
+                    memory.lowMemory || memory.availMem <= memory.threshold -> "Android reported low memory during a sustained drop. Close background apps before relaunching."
                     (thermal ?: 0) >= 3 -> "Severe heat coincided with a sustained drop. Let the phone cool and try Balanced."
+                    frames != null && frames.p99Us > 2 * frames.p50Us -> "Uneven frame times in the recorded window. Compare a loaded route with new terrain and check memory pressure."
                     else -> "Sustained low FPS. Compare the same route after loading and check frame times and renderer stages."
-                })
+                }
+                if (!reported) {
+                    storage.advise(advice)
+                    reported = true
+                }
             }
         }
     }

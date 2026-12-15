@@ -37,7 +37,7 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,7 +46,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -55,7 +54,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -183,10 +185,8 @@ private class GameViewModel(
     private var fpsMaxResyncCountdown = -1
     /** 最低帧重算倒计时（时间节点数），-1 表示无需重算 */
     private var fpsMinResyncCountdown = -1
-    private var fpsJob: Job? = null
     /** 开始帧率捕获 */
-    fun startFpsCapture() {
-        if (fpsJob?.isActive == true) return
+    suspend fun captureFps(lifecycle: Lifecycle) {
         //新一轮捕获，重置历史记录
         fpsHistory = emptyList()
         fpsMax = 0
@@ -194,22 +194,12 @@ private class GameViewModel(
         fpsMaxResyncCountdown = -1
         fpsMinResyncCountdown = -1
         //开启一个新的协程，每秒更新一次帧率数据
-        fpsJob = viewModelScope.launch(Dispatchers.Default) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                runCatching {
-                    ensureActive()
-                }.onFailure {
-                    break
-                }
                 recordFps(CallbackBridge.getCurrentFps())
                 delay(1000L.milliseconds)
             }
         }
-    }
-    /** 停止帧率捕获 */
-    fun stopFpsCapture() {
-        fpsJob?.cancel()
-        fpsJob = null
     }
 
     /**
@@ -894,41 +884,7 @@ fun GameScreen(
             }
         } else {
             if (AllSettings.showMenuBall.state) {
-                //在这里根据设置决定是否启用帧率捕获协程
-                val showFps = AllSettings.showFPS.state
-                DisposableEffect(showFps) {
-                    if (showFps) viewModel.startFpsCapture()
-                    onDispose {
-                        viewModel.stopFpsCapture()
-                    }
-                }
-
-                val gameFps: Int? = if (showFps) {
-                    viewModel.gameFps
-                } else {
-                    null
-                }
-
-                DraggableGameBall(
-                    position = AllSettings.menuBallPos.state,
-                    onPositionChanged = {
-                        AllSettings.menuBallPos.updateState(it)
-                    },
-                    onSavePos = {
-                        AllSettings.menuBallPos.save()
-                    },
-                    gameFps = gameFps,
-                    fpsDisplayMode = AllSettings.fpsDisplayMode.state,
-                    fpsHistory = viewModel.fpsHistory,
-                    fpsMax = viewModel.fpsMax,
-                    fpsMin = viewModel.fpsMin,
-                    showMemory = AllSettings.showMemory.state,
-                    opened = viewModel.gameMenuState == MenuState.SHOW,
-                    alpha = AllSettings.menuBallOpacity.state / 100f,
-                    onClick = {
-                        viewModel.switchMenu()
-                    }
-                )
+                GameBallOverlay(viewModel)
             }
         }
     }
@@ -967,6 +923,29 @@ fun GameScreen(
                 }
             }
     }
+}
+
+@Composable
+private fun GameBallOverlay(viewModel: GameViewModel) {
+    val showFps = AllSettings.showFPS.state
+    if (showFps) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(viewModel, lifecycle) { viewModel.captureFps(lifecycle) }
+    }
+    DraggableGameBall(
+        position = AllSettings.menuBallPos.state,
+        onPositionChanged = { AllSettings.menuBallPos.updateState(it) },
+        onSavePos = { AllSettings.menuBallPos.save() },
+        gameFps = if (showFps) viewModel.gameFps else null,
+        fpsDisplayMode = AllSettings.fpsDisplayMode.state,
+        fpsHistory = viewModel.fpsHistory,
+        fpsMax = viewModel.fpsMax,
+        fpsMin = viewModel.fpsMin,
+        showMemory = AllSettings.showMemory.state,
+        opened = viewModel.gameMenuState == MenuState.SHOW,
+        alpha = AllSettings.menuBallOpacity.state / 100f,
+        onClick = { viewModel.switchMenu() }
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -1093,6 +1072,7 @@ private fun MouseControlLayout(
             )
     ) {
 
+        val pointerLayout by remember(screenSize) { derivedStateOf { currentGameDisplayLayout(screenSize) } }
         val capturedSpeedFactor = AllSettings.mouseCaptureSensitivity.state / 100f
         val capturedTapMouseAction = AllSettings.gestureTapMouseAction.state.toAction()
         val capturedLongPressMouseAction = AllSettings.gestureLongPressMouseAction.state.toAction()
@@ -1105,7 +1085,7 @@ private fun MouseControlLayout(
             onMouse = onMouseMoved,
             gamepadViewModel = gamepadViewModel,
             onTap = { position ->
-                val gamePosition = currentGameDisplayLayout(screenSize).mapToGame(position)
+                val gamePosition = pointerLayout.mapToGame(position)
                 CallbackBridge.putMouseEventWithCoords(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT.toInt(), gamePosition.x, gamePosition.y)
             },
             onCapturedTap = {
@@ -1130,7 +1110,8 @@ private fun MouseControlLayout(
                 }
             },
             onPointerMove = { pos ->
-                pos.sendPosition(screenSize)
+                val gamePosition = pointerLayout.mapToGame(pos)
+                CallbackBridge.sendCursorPos(gamePosition.x, gamePosition.y)
             },
             onCapturedMove = { delta ->
                 CallbackBridge.sendCursorDelta(
@@ -1154,9 +1135,4 @@ private fun MouseControlLayout(
             }
         )
     }
-}
-
-private fun Offset.sendPosition(screenSize: IntSize) {
-    val gamePosition = currentGameDisplayLayout(screenSize).mapToGame(this)
-    CallbackBridge.sendCursorPos(gamePosition.x, gamePosition.y)
 }

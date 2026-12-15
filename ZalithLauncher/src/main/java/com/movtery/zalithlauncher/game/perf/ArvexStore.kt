@@ -29,7 +29,7 @@ class ArvexStore(root: File, instance: File) {
     }
 
     private fun encode(plan: ArvexPlan?) = plan?.run {
-        listOf(tier.name, mode.name, jvm, memory, pacing, guard, graphics).joinToString(",")
+        listOf(tier.name, mode.name, jvm, memory, pacing, guard, graphics, excluded.sorted().joinToString("|")).joinToString(",")
     }.orEmpty()
 
     private fun decode(raw: String?): ArvexPlan? {
@@ -37,7 +37,10 @@ class ArvexStore(root: File, instance: File) {
         val fields = raw.split(',')
         return ArvexPlan(RamTier.valueOf(fields[0]), PlayMode.valueOf(fields[1]),
             fields[2].toBooleanStrict(), fields[3].toBooleanStrict(), fields[4].toBooleanStrict(),
-            fields[5].toBooleanStrict(), fields[6].toBooleanStrict())
+            fields[5].toBooleanStrict(), fields[6].toBooleanStrict(),
+            fields.getOrNull(7)?.split('|')?.filter { it.isNotEmpty() }?.toSet()
+                ?: if (fields[0] == RamTier.Light.name && fields[6] == "true")
+                    setOf("entityShadows", "entityDistanceScaling", "biomeBlendRadius") else emptySet())
     }
 
     private fun read() = Properties().apply {

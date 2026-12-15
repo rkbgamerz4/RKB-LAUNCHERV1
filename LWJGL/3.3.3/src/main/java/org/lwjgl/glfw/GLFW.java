@@ -1163,6 +1163,7 @@ public class GLFW
         win.windowAttribs.put(GLFW_CONTEXT_VERSION_MAJOR, glMajor);
         win.windowAttribs.put(GLFW_CONTEXT_VERSION_MINOR, glMinor);
         mGLFWWindowMap.put(ptr, win);
+        if (mGLFWWindowMap.size() == 1) System.out.println("ARVEX_HEAP_BYTES " + java.lang.Runtime.getRuntime().maxMemory());
         mainContext = ptr;
 
         if(mGLFWWindowVisibleOnCreation || monitor != 0) {
@@ -1287,7 +1288,9 @@ public class GLFW
         if(mGLFWInputPumping) return;
         mGLFWInputPumping = true;
         callV(Functions.StartPumping);
-        for (Long ptr : mGLFWWindowMap.keySet()) callJV(ptr, Functions.PumpEvents);
+        for (int index = 0, count = mGLFWWindowMap.size(); index < count; index++) {
+            callJV(mGLFWWindowMap.keyAt(index), Functions.PumpEvents);
+        }
         callV(Functions.StopPumping);
         mGLFWInputPumping = false;
     }

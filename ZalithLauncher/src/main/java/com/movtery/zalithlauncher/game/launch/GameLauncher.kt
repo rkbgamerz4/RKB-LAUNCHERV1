@@ -222,6 +222,10 @@ class GameLauncher(
 
         //声音引擎加载后，dlopen渲染器的库
         RendererPluginManager.selectedRendererPlugin?.let { renderer ->
+            val pluginVersion = runCatching {
+                activity.packageManager.getPackageInfo(renderer.packageName, 0).versionName
+            }.getOrNull()
+            RkbSessionStats.noteRendererPlugin(renderer.packageName, pluginVersion)
             val libs by renderer.getDlopenLibrary()
             libs.forEach { libPath ->
                 ZLBridge.dlopen(libPath)
@@ -242,8 +246,10 @@ class GameLauncher(
             check(runtime.javaVersion >= (gameManifest.javaVersion?.majorVersion ?: 8)) {
                 "Select a compatible Java runtime or restore the previous optimizer settings."
             }
-            checkNotNull(plan.heap(ArvexOptimizer.budget(activity), original)) {
-                "Insufficient free memory for this plan. Close other apps or restore previous settings."
+            val budget = ArvexOptimizer.budget(activity)
+            val minecraft = version.getVersionInfo()?.minecraftVersion
+            checkNotNull(plan.heap(budget, original, minecraft)) {
+                plan.warning(budget, null, minecraft) ?: "Insufficient memory for this plan."
             }
         }
         super.progressFinalUserArgs(args, ram)

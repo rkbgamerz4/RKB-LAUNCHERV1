@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.game.launch.RkbLaunchTrace
 import com.movtery.zalithlauncher.setting.AllSettings
 import com.movtery.zalithlauncher.ui.components.TitleAndSummary
+import com.movtery.zalithlauncher.utils.copyText
 
 @Composable
 fun RkbPerformanceCard(modifier: Modifier = Modifier) {
@@ -190,6 +191,9 @@ private fun RkbProfileSection() {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        OutlinedButton(onClick = { copyText("ARVEX sessions", sessions.joinToString("\n\n") { it.report() }, context) }) {
+            Text("Copy performance report")
+        }
         OutlinedButton(onClick = { RkbSessionStats.clear(); refresh++ }) { Text("Clear measured sessions") }
     }
 }

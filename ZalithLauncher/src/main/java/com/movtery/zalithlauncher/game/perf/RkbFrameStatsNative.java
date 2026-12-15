@@ -4,7 +4,7 @@ package com.movtery.zalithlauncher.game.perf;
 public final class RkbFrameStatsNative {
     private RkbFrameStatsNative() {}
 
-    /** Fills out[0..9]: frames, avgFps, low1Fps, low01Fps, p50Us, p99Us, p999Us, maxUs, hitches, stalls. */
+    /** Frames, avg/low1/low01 FPS, p50/p99/p999/max us, hitches, stalls, window/below100/below70/below90 us, over33 count. */
     public static native boolean nativeSnapshot(long[] out);
 
     public static native void nativeReset();

@@ -33,7 +33,7 @@ private const val BYTES_PER_MB = 1024L * 1024
 private inline val Context.activityManager: ActivityManager
     get() = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
 
-private fun getMemoryInfo(context: Context): ActivityManager.MemoryInfo {
+internal fun getMemoryInfo(context: Context): ActivityManager.MemoryInfo {
     return ActivityManager.MemoryInfo().apply {
         context.activityManager.getMemoryInfo(this)
     }

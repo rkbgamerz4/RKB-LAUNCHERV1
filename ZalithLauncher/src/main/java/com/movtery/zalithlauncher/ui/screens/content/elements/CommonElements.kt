@@ -96,8 +96,10 @@ import com.movtery.zalithlauncher.ui.theme.onCardColor
 import com.movtery.zalithlauncher.utils.file.checkExtensionOrThrow
 import com.movtery.zalithlauncher.utils.file.formatFileSize
 import com.movtery.zalithlauncher.utils.platform.bytesToMB
-import com.movtery.zalithlauncher.utils.platform.getTotalMemory
-import com.movtery.zalithlauncher.utils.platform.getUsedMemory
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.movtery.zalithlauncher.utils.platform.getMemoryInfo
 import com.movtery.zalithlauncher.utils.string.getMessageOrToString
 import com.movtery.zalithlauncher.viewmodel.ErrorViewModel
 import kotlinx.coroutines.CancellationException
@@ -578,12 +580,14 @@ fun MemoryPreview(
     var totalMemory by remember { mutableDoubleStateOf(0.0) }
     var usedMemory by remember { mutableDoubleStateOf(0.0) }
 
-    LaunchedEffect(Unit) {
-        infinityCancellableBlock(delay = delay) {
-            //总内存
-            totalMemory = getTotalMemory(context).bytesToMB()
-            //已使用内存
-            usedMemory = getUsedMemory(context).bytesToMB()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, context, delay) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            infinityCancellableBlock(delay = delay) {
+                val info = getMemoryInfo(context)
+                totalMemory = info.totalMem.bytesToMB()
+                usedMemory = (info.totalMem - info.availMem).bytesToMB()
+            }
         }
     }
 

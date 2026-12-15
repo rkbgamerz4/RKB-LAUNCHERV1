@@ -21,9 +21,9 @@ class ArvexPlanTest {
         val choices = RamTier.entries.flatMap { tier -> PlayMode.entries.map { mode ->
             val item = ArvexPlan(tier, mode)
             val heap = checkNotNull(item.heap(large, 1024))
-            assertTrue(heap in tier.minimum..tier.maximum)
+            assertTrue(heap in large.recommended.minimum..large.recommended.maximum)
             assertTrue(item.options().isEmpty())
-            assertEquals(4, item.copy(graphics = true).options().size)
+            assertEquals(if (tier == RamTier.Light) 7 else 4, item.copy(graphics = true).options().size)
             Triple(heap, mode.displayHz, tier.scale)
         } }
         assertEquals(16, choices.distinct().size)
@@ -32,7 +32,7 @@ class ArvexPlanTest {
     @Test fun memoryPressure() {
         assertNull(plan.heap(large.copy(low = true), 1024))
         assertNull(plan.heap(large.copy(available = 800), 1024))
-        assertEquals(768, plan.copy(tier = RamTier.Extreme).heap(large.copy(physical = 1900), 2048))
+        assertEquals(640, plan.copy(tier = RamTier.Extreme).heap(large.copy(physical = 1900), 2048))
         assertEquals(1024, plan.heap(large.copy(limit = 1024), 2048))
         assertNull(plan.copy(memory = false).heap(large, 4096))
     }
@@ -102,12 +102,55 @@ class ArvexPlanTest {
 
     @Test fun launchRechecksHeadroomAndHonorsDisabledJvm() {
         val selected = plan.copy(jvm = false)
-        assertEquals(1856, selected.heap(large, 1536))
+        assertEquals(2688, selected.heap(large, 1536))
         assertEquals(768, selected.heap(large.copy(available = 1792), 1536))
         assertNull(selected.heap(large.copy(available = 1100), 1536))
         val args = mutableListOf("-Xms768M", "-Xmx768M")
         assertTrue(selected.tune(args, 768, 21, true).isEmpty())
         assertEquals(listOf("-Xms768M", "-Xmx768M"), args)
+    }
+
+    @Test fun referencePhoneNeverUsesGraphicsTierAsRamLimit() {
+        val reference = large.copy(physical = 5771, available = 4096)
+        for (tier in RamTier.entries) {
+            val heaps = PlayMode.entries.map { mode -> ArvexPlan(tier, mode).heap(reference, 1536, "1.21.11") }
+            assertEquals(listOf(2048, 1856, 1664, 1536), heaps)
+            assertNull(ArvexPlan(tier).warning(reference, heaps[1], "1.21.11"))
+        }
+        val light = ArvexPlan(RamTier.Light)
+        assertTrue(light.warning(reference.copy(low = true), null, "1.21.11")!!.contains("Android"))
+        assertTrue(light.warning(reference.copy(physical = 1900), 640, "1.21.11")!!.contains("Physical RAM"))
+        assertTrue(light.warning(reference.copy(available = 1800), 768, "1.21.11")!!.contains("Free memory"))
+        assertNull(light.warning(reference, 768, "1.8.9"))
+    }
+
+    @Test fun lightExclusionsPersistAndRestore() {
+        val folder = temporary.newFolder()
+        val store = ArvexStore(temporary.root, folder)
+        val options = File(folder, "options.txt")
+        val original = "entityShadows:true\nentityDistanceScaling:1.0\nbiomeBlendRadius:3\nmipmapLevels:4\n"
+        options.writeText(original)
+        val light = ArvexPlan(RamTier.Light, graphics = true, excluded = setOf("resolution", "entityShadows"))
+        store.apply(light, true)
+        assertNull(SessionResolution(light).scale)
+        assertEquals(light, store.current())
+        assertTrue(options.readText().contains("entityShadows:true\nentityDistanceScaling:0.5\nbiomeBlendRadius:0\nmipmapLevels:4"))
+        store.restore(true)
+        assertEquals(original, options.readText())
+    }
+
+    @Test fun phaseTwoGraphicsAreNeverExpandedWithoutApproval() {
+        val folder = temporary.newFolder()
+        val store = ArvexStore(temporary.root, folder)
+        store.apply(plan, false)
+        val file = temporary.root.walkTopDown().single { it.name == "settings" }
+        file.writeText("active=Light,Extreme,true,true,true,true,true\n")
+        val legacy = checkNotNull(store.current())
+        assertEquals(4, legacy.options().size)
+        val options = File(folder, "options.txt")
+        options.writeText("entityShadows:true\nbiomeBlendRadius:4\n")
+        store.restore(true)
+        assertEquals("entityShadows:true\nbiomeBlendRadius:4\n", options.readText())
     }
 
     @Test fun missingRenderer() {

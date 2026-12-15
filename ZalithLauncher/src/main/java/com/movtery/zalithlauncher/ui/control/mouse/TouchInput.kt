@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -204,10 +205,9 @@ fun TouchpadLayout(
                             while (true) {
                                 val event = awaitPointerEvent()
                                 event.changes
-                                    .filter { it.changedToDown() }
-                                    .forEach { change ->
-                                        if (change.type != PointerType.Touch) {
-                                            return@forEach
+                                    .fastForEach { change ->
+                                        if (!change.changedToDown() || change.type != PointerType.Touch) {
+                                            return@fastForEach
                                         }
 
                                         //刚触摸到屏幕时，触发触摸事件回调
@@ -295,8 +295,8 @@ fun TouchpadLayout(
                                 if (scrollGestureActive) {
                                     var deltaSum = Offset.Zero
                                     event.changes
-                                        .filter { it.id in scrollGesturePointers && it.positionChanged() && !it.isConsumed }
-                                        .forEach { change ->
+                                        .fastForEach { change ->
+                                            if (change.id !in scrollGesturePointers || !change.positionChanged() || change.isConsumed) return@fastForEach
                                             deltaSum += change.positionChange()
                                             change.consume()
                                         }
@@ -373,8 +373,8 @@ fun TouchpadLayout(
 
                                 //处理 moveOnly 指针的移动
                                 event.changes
-                                    .filter { moveOnlyPointers.contains(it.id) && it.positionChanged() && !it.isConsumed }
-                                    .forEach { moveChange ->
+                                    .fastForEach { moveChange ->
+                                        if (moveChange.id !in moveOnlyPointers || !moveChange.positionChanged() || moveChange.isConsumed) return@fastForEach
                                         val pointerId = moveChange.id
                                         val dragState = dragStates[pointerId]
                                         if (dragState != null) {
@@ -387,8 +387,8 @@ fun TouchpadLayout(
 
                                 //释放
                                 event.changes
-                                    .filter { it.changedToUpIgnoreConsumed() }
-                                    .forEach { change ->
+                                    .fastForEach { change ->
+                                        if (!change.changedToUpIgnoreConsumed()) return@fastForEach
                                         val pointerId = change.id
                                         //是否被父级标记为仅处理滑动
                                         val isMoveOnly = isMoveOnlyPointer(pointerId)

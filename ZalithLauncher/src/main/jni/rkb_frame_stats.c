@@ -93,17 +93,25 @@ uint64_t rkb_fs_tick(void) {
 
 enum { BUCKET_WIDTH = 1024, BUCKET_COUNT = RKB_FS_STALL_US / BUCKET_WIDTH + 1 };
 
-static uint32_t percentile_us(const uint32_t *values, size_t count, const uint32_t *buckets, size_t rank) {
+typedef struct {
+    uint32_t base;
+    uint32_t fine[BUCKET_WIDTH];
+} percentile_cache;
+
+static uint32_t percentile_us(const uint32_t *values, size_t count, const uint32_t *buckets, size_t rank, percentile_cache *cache) {
     size_t bucket = 0;
     while (rank > buckets[bucket]) rank -= buckets[bucket++];
     uint32_t base = bucket * BUCKET_WIDTH;
-    uint32_t fine[BUCKET_WIDTH] = {0};
-    for (size_t index = 0; index < count; index++) {
-        uint32_t offset = values[index] - base;
-        if (offset < BUCKET_WIDTH) fine[offset]++;
+    if (cache->base != base) {
+        cache->base = base;
+        for (size_t index = 0; index < BUCKET_WIDTH; index++) cache->fine[index] = 0;
+        for (size_t index = 0; index < count; index++) {
+            uint32_t offset = values[index] - base;
+            if (offset < BUCKET_WIDTH) cache->fine[offset]++;
+        }
     }
     uint32_t offset = 0;
-    while (rank > fine[offset]) rank -= fine[offset++];
+    while (rank > cache->fine[offset]) rank -= cache->fine[offset++];
     return base + offset;
 }
 
@@ -121,34 +129,43 @@ int rkb_fs_snapshot(rkb_frame_snapshot *out) {
 #endif
     uint32_t *copy = (uint32_t *) malloc((size_t) n * sizeof(uint32_t));
     if (!copy) return 0;
-    for (uint64_t i = 0; i < n; i++) {
-        /* newest n entries: indices total-n .. total-1 */
-        copy[i] = (uint32_t) atomic_load_explicit(&g_deltas[(total - n + i) & (RKB_FS_CAPACITY - 1)], memory_order_acquire);
-    }
     uint32_t buckets[BUCKET_COUNT] = {0};
     uint32_t maximum = 0;
-    uint64_t sum = 0, hitches = 0;
+    uint64_t sum = 0, hitches = 0, below100 = 0, below90 = 0, below70 = 0, over33 = 0;
     for (uint64_t i = 0; i < n; i++) {
+        copy[i] = (uint32_t) atomic_load_explicit(&g_deltas[(total - n + i) & (RKB_FS_CAPACITY - 1)], memory_order_acquire);
         buckets[copy[i] / BUCKET_WIDTH]++;
         if (copy[i] > maximum) maximum = copy[i];
         sum += copy[i];
+        if (copy[i] > 10000u) below100 += copy[i];
+        if (copy[i] > 1000000u / 90u) below90 += copy[i];
+        if (copy[i] > 1000000u / 70u) below70 += copy[i];
+        if (copy[i] > 33000u) over33++;
         if (copy[i] > RKB_FS_HITCH_US) hitches++;
     }
     /* nearest-rank percentile: index = ceil(p * n) - 1 */
     uint64_t i99 = (n * 99u + 99u) / 100u;          /* ceil(0.99 n) */
     uint64_t i999 = (n * 999u + 999u) / 1000u;      /* ceil(0.999 n) */
-    uint32_t p99 = percentile_us(copy, n, buckets, i99);
-    uint32_t p999 = percentile_us(copy, n, buckets, i999);
+    percentile_cache cache;
+    cache.base = UINT32_MAX;
+    uint32_t median = percentile_us(copy, n, buckets, (n + 1) / 2, &cache);
+    uint32_t p99 = percentile_us(copy, n, buckets, i99, &cache);
+    uint32_t p999 = percentile_us(copy, n, buckets, i999, &cache);
     rkb_frame_snapshot snapshot = {
         .frames = n,
         .avg_fps = sum == 0 ? 0 : (n * 1000000u) / sum,
         .low1_fps = fps_of(p99),
         .low01_fps = fps_of(p999),
-        .p50_us = percentile_us(copy, n, buckets, (n + 1) / 2),
+        .p50_us = median,
         .p99_us = p99,
         .p999_us = p999,
         .max_us = maximum,
         .hitches = hitches,
+        .window_us = sum,
+        .below100_us = below100,
+        .below70_us = below70,
+        .below90_us = below90,
+        .over33 = over33,
         .stalls = atomic_load_explicit(&g_stalls, memory_order_relaxed)
     };
 #if defined(RKB_FS_TEST_HOOKS)

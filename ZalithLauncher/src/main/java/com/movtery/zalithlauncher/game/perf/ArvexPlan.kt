@@ -32,20 +32,45 @@ data class MemoryBudget(val physical: Int, val available: Int, val threshold: In
 data class ArvexPlan(
     val tier: RamTier, val mode: PlayMode = PlayMode.Performance,
     val jvm: Boolean = true, val memory: Boolean = true, val pacing: Boolean = true,
-    val guard: Boolean = true, val graphics: Boolean = false
+    val guard: Boolean = true, val graphics: Boolean = false,
+    val excluded: Set<String> = emptySet()
 ) {
-    fun heap(budget: MemoryBudget, original: Int): Int? {
+    val scale get() = tier.scale.takeIf { graphics && "resolution" !in excluded }
+    val checkpointSeconds get() = if (tier == RamTier.Light) 45 else mode.saveSeconds.coerceAtLeast(20)
+
+    fun heap(budget: MemoryBudget, original: Int, minecraft: String? = null): Int? {
         if (!memory) return original.takeIf { it in 256..budget.ceiling }
-        val requested = tier.maximum - (tier.maximum - tier.minimum) * mode.ordinal / 3
+        val hardware = budget.recommended
+        val target = hardware.maximum - (hardware.maximum - hardware.minimum) * mode.ordinal / 3
+        val requested = if (minecraft == "1.21.11" && hardware == RamTier.Optimized)
+            maxOf(target, original.coerceAtMost(hardware.maximum)) else target
         return minOf(requested / 64 * 64, budget.ceiling).takeIf { it >= 512 }
     }
 
-    fun options(): Map<String, String> = if (!graphics) emptyMap() else mapOf(
-        "renderDistance" to tier.distance.toString(),
-        "simulationDistance" to if (tier == RamTier.Extreme) "6" else "5",
-        "particles" to if (tier < RamTier.Performance) "2" else "1",
-        "renderClouds" to if (tier == RamTier.Extreme) "\"fast\"" else "\"false\""
-    )
+    fun warning(budget: MemoryBudget, heap: Int?, minecraft: String?): String? = when {
+        budget.low -> "Android reports low memory. Close other apps and refresh RAM."
+        heap == null -> "No safe heap for this configuration. Current limit ${budget.ceiling} MiB after Android and native reserves."
+        minecraft == "1.21.11" && heap < 1024 -> "Only $heap MiB for Minecraft 1.21.11. GC stalls or launch failure are possible. " + when {
+            !memory -> "Check your manual heap setting."
+            budget.recommended == RamTier.Light -> "Physical RAM limits the safe heap."
+            else -> "Free memory is limited. Close other apps and refresh RAM."
+        }
+        else -> null
+    }
+
+    fun graphicsValues(): Map<String, String> = buildMap {
+        put("renderDistance", tier.distance.toString())
+        put("simulationDistance", if (tier == RamTier.Extreme) "6" else "5")
+        put("particles", if (tier < RamTier.Performance) "2" else "1")
+        put("renderClouds", if (tier == RamTier.Extreme) "\"fast\"" else "\"false\"")
+        if (tier == RamTier.Light) {
+            put("entityShadows", "false")
+            put("entityDistanceScaling", "0.5")
+            put("biomeBlendRadius", "0")
+        }
+    }
+
+    fun options(): Map<String, String> = if (!graphics) emptyMap() else graphicsValues().filterKeys { it !in excluded }
 
     internal fun instanceMaximum(later: List<String>): Int? = later.lastOrNull {
         it.startsWith("-Xmx") || it.startsWith("-XX:MaxHeapSize=")
@@ -90,7 +115,7 @@ data class ArvexPlan(
 }
 
 internal data class SessionResolution(val scale: Int?) {
-    constructor(plan: ArvexPlan) : this(plan.tier.scale.takeIf { plan.graphics })
+    constructor(plan: ArvexPlan) : this(plan.scale)
 
     fun manual() = SessionResolution(null)
     fun percentage(saved: Int) = scale ?: saved

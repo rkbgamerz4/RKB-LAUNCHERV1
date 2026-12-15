@@ -61,14 +61,17 @@ private fun InstanceOptimizer(version: Version) {
     if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall)
     val device = budget ?: return
     val plan = draft ?: return
-    val heap = plan.heap(device, original)
     val minecraft = version.getVersionInfo()?.minecraftVersion
+    val heap = plan.heap(device, original, minecraft)
     val supported = version.isIsolation() && minecraft == "1.21.11"
     Text("${version.getVersionName()} · ${device.physical} MiB RAM · ${device.available} MiB available", style = MaterialTheme.typography.bodySmall)
     Text("Device preset · ★ recommended")
     Choices {
         RamTier.entries.forEach { tier ->
-            FilterChip(plan.tier == tier, { draft = plan.copy(tier = tier) },
+            FilterChip(plan.tier == tier, {
+                draft = ArvexPlan(tier, plan.mode, graphics = supported)
+                scope.launch { budget = withContext(Dispatchers.IO) { ArvexOptimizer.budget(context) } }
+            },
                 { Text((if (device.recommended == tier) "★ " else "") + tier.title) }, enabled = !busy)
         }
     }
@@ -90,23 +93,35 @@ private fun InstanceOptimizer(version: Version) {
         plan.mode.displayHz == 0 -> "highest supported refresh"
         else -> "nearest to ${plan.mode.displayHz} Hz"
     }
+    if (plan.graphics) {
+        Text("Review graphics before applying. Tap a setting to exclude it.")
+        Choices {
+            (mapOf("resolution" to "${plan.tier.scale}%") + plan.graphicsValues()).forEach { (key, value) ->
+                val included = key !in plan.excluded
+                FilterChip(included, {
+                    draft = plan.copy(excluded = if (included) plan.excluded + key else plan.excluded - key)
+                }, { Text("$key $value") }, enabled = !busy)
+            }
+        }
+    }
     val graphics = when {
-        plan.graphics -> "${plan.tier.scale}% · ${plan.options().entries.joinToString()}"
+        plan.graphics -> (plan.scale?.let { "$it%" } ?: "Keep resolution") + " · " + plan.options().entries.joinToString()
         saved?.graphics == true -> "Restore previous graphics, keeping later edits"
         else -> "Keep current graphics"
     }
     Text("${renderer ?: "Renderer unavailable or incompatible"} · $pacing · target ${plan.mode.goal}+ FPS\n" +
         "Heap ${heap ?: "unavailable"} MiB · ${if (plan.jvm) "smaller initial heap on Java 17+ server VM, G1 when eligible" else "existing JVM defaults"}\n" +
-        "$graphics\nSession checkpoints every ${plan.mode.saveSeconds}s. Restart Minecraft to apply.", style = MaterialTheme.typography.bodySmall)
+        "$graphics\nCheckpoints every ${plan.checkpointSeconds}s. Android threshold ${device.threshold} MiB, safe heap cap ${device.ceiling} MiB. Rechecked at launch. Restart Minecraft to apply.", style = MaterialTheme.typography.bodySmall)
     if (!supported) Text("Auto graphics requires an isolated Minecraft 1.21.11 instance.")
-    if (heap == null || heap < 1024) Text("Low memory. Modern Minecraft may fail to load. Close other apps and refresh.", color = MaterialTheme.colorScheme.error)
+    plan.warning(device, heap, minecraft)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     fun update(restore: Boolean) {
         busy = true
         scope.launch {
             try {
                 val fresh = withContext(Dispatchers.IO) { ArvexOptimizer.budget(context) }
                 budget = fresh
-                if (!restore && plan.heap(fresh, original) != heap) {
+                original = version.getRamAllocation(context)
+                if (!restore && plan.heap(fresh, original, minecraft) != heap) {
                     message = "Available memory changed. Review the updated heap before applying."
                     return@launch
                 }
@@ -125,7 +140,7 @@ private fun InstanceOptimizer(version: Version) {
     }
     Choices {
         Button(onClick = { update(false) }, enabled = !busy && renderer != null && heap != null &&
-            (!plan.graphics || supported) && saved != plan) { Text("Apply Optimization") }
+            (!plan.graphics || supported) && saved != plan) { Text(if (plan.graphics) "Apply Optimization + Graphics" else "Apply Optimization") }
         OutlinedButton(onClick = { update(true) }, enabled = !busy && saved != null) { Text("Restore Previous Settings") }
         OutlinedButton(onClick = { scope.launch { budget = withContext(Dispatchers.IO) { ArvexOptimizer.budget(context) } } }, enabled = !busy) { Text("Refresh RAM") }
     }
