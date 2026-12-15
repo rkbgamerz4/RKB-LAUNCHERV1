@@ -47,7 +47,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +64,7 @@ import com.movtery.zalithlauncher.setting.enums.FpsDisplayMode
 import com.movtery.zalithlauncher.setting.enums.GamepadInputMode
 import com.movtery.zalithlauncher.setting.enums.GestureActionType
 import com.movtery.zalithlauncher.setting.enums.MouseControlMode
+import com.movtery.zalithlauncher.game.perf.ArvexOptimizer
 import com.movtery.zalithlauncher.setting.enums.ResolutionRule
 import com.movtery.zalithlauncher.setting.unit.floatRange
 import com.movtery.zalithlauncher.ui.AndroidStringText
@@ -83,6 +86,8 @@ import com.movtery.zalithlauncher.ui.theme.onCardColor
 import com.movtery.zalithlauncher.utils.animation.getAnimateTween
 import com.movtery.zalithlauncher.utils.customResolutionRange
 import com.movtery.zalithlauncher.utils.ensureCustomResolutionInitialized
+import com.movtery.zalithlauncher.utils.gameResolutionPercentage
+import com.movtery.zalithlauncher.utils.gameResolutionRule
 import com.movtery.zalithlauncher.utils.getRealScreenSize
 import com.movtery.zalithlauncher.viewmodel.GamepadViewModel
 
@@ -371,9 +376,10 @@ private fun GameActionContent(
                     modifier = Modifier.fillMaxWidth(),
                     title = stringResource(R.string.settings_renderer_resolution_rule_title),
                     items = ResolutionRule.entries,
-                    currentItem = AllSettings.resolutionRule.state,
+                    currentItem = gameResolutionRule,
                     onItemChange = { rule ->
                         AllSettings.resolutionRule.save(rule)
+                        ArvexOptimizer.session?.usePlayerResolution()
                         // 自定义分辨率尚未初始化时，以屏幕真实宽高填充
                         if (rule == ResolutionRule.CUSTOM) {
                             ensureCustomResolutionInitialized(context)
@@ -387,7 +393,7 @@ private fun GameActionContent(
 
                 // 百分比分辨率
                 AnimatedVisibility(
-                    visible = AllSettings.resolutionRule.state == ResolutionRule.PERCENTAGE,
+                    visible = gameResolutionRule == ResolutionRule.PERCENTAGE,
                     enter = fadeIn(animationSpec = getAnimateTween()) +
                             expandVertically(animationSpec = getAnimateTween()),
                     exit = fadeOut(animationSpec = getAnimateTween()) +
@@ -398,16 +404,22 @@ private fun GameActionContent(
                             .fillMaxWidth()
                             .padding(top = 8.dp)
                     ) {
+                        val percentage = gameResolutionPercentage
+                        var preview by remember(percentage) { mutableIntStateOf(percentage) }
                         MenuSliderLayout(
                             modifier = Modifier.fillMaxWidth(),
                             title = stringResource(R.string.settings_renderer_resolution_scale_title),
-                            value = AllSettings.resolutionRatio.state,
+                            value = preview,
                             valueRange = AllSettings.resolutionRatio.floatRange,
                             onValueChange = { value ->
-                                AllSettings.resolutionRatio.updateState(value)
+                                preview = value
                             },
                             onValueChangeFinished = { value ->
                                 AllSettings.resolutionRatio.save(value)
+                                if (AllSettings.resolutionRule.state != ResolutionRule.PERCENTAGE) {
+                                    AllSettings.resolutionRule.save(ResolutionRule.PERCENTAGE)
+                                }
+                                ArvexOptimizer.session?.usePlayerResolution()
                                 onRefreshWindowSize()
                             },
                             suffix = "%",
@@ -419,7 +431,7 @@ private fun GameActionContent(
 
                 // 自定义分辨率
                 AnimatedVisibility(
-                    visible = AllSettings.resolutionRule.state == ResolutionRule.CUSTOM,
+                    visible = gameResolutionRule == ResolutionRule.CUSTOM,
                     enter = fadeIn(animationSpec = getAnimateTween()) +
                             expandVertically(animationSpec = getAnimateTween()),
                     exit = fadeOut(animationSpec = getAnimateTween()) +

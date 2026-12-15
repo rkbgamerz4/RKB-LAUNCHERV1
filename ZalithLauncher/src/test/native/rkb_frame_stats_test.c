@@ -311,7 +311,23 @@ static void test_tick_returns_monotonic_timestamp(void) {
     CHECK(second >= first, "tick timestamps do not go backwards");
 }
 
+static void test_bucket_edges(void) {
+    start();
+    frame(RKB_FS_STALL_US);
+    for (int index = 0; index < 9; index++) frame(102400);
+    for (int index = 0; index < 490; index++) frame(102399);
+    for (int index = 0; index < 499; index++) frame(1024);
+    frame(0);
+    rkb_frame_snapshot snapshot = {0};
+    CHECK(rkb_fs_snapshot(&snapshot), "bucket edges snapshot");
+    CHECK_EQ(snapshot.p50_us, 1024, "median at bucket start");
+    CHECK_EQ(snapshot.p99_us, 102399, "p99 at bucket end");
+    CHECK_EQ(snapshot.p999_us, 102400, "p999 at next bucket");
+    CHECK_EQ(snapshot.max_us, RKB_FS_STALL_US, "inclusive maximum");
+}
+
 int main(void) {
+    test_bucket_edges();
     test_tick_returns_monotonic_timestamp();
     test_constant_frames();
     test_slow_frames_show_in_lows_not_in_average();

@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.movtery.zalithlauncher.setting.AllSettings
+import com.movtery.zalithlauncher.game.perf.ArvexOptimizer
 import com.movtery.zalithlauncher.setting.enums.ResolutionRule
 import kotlin.math.roundToInt
 
@@ -97,15 +98,25 @@ fun computeGameRenderSize(
     }
 }
 
-/**
- * 读取当前设置，计算游戏的渲染分辨率
- */
+internal val gameResolutionRule: ResolutionRule
+    get() {
+        val saved = AllSettings.resolutionRule.state
+        val resolution = ArvexOptimizer.session?.resolution ?: return saved
+        return if (resolution.custom(saved == ResolutionRule.CUSTOM)) ResolutionRule.CUSTOM else ResolutionRule.PERCENTAGE
+    }
+
+internal val gameResolutionPercentage: Int
+    get() {
+        val saved = AllSettings.resolutionRatio.state
+        return ArvexOptimizer.session?.resolution?.percentage(saved) ?: saved
+    }
+
 fun computeGameRenderSize(screenSize: IntSize): IntSize = computeGameRenderSize(
     screenSize = screenSize,
-    rule = AllSettings.resolutionRule.getValue(),
-    percentage = AllSettings.resolutionRatio.getValue(),
-    customWidth = AllSettings.customResolutionWidth.getValue(),
-    customHeight = AllSettings.customResolutionHeight.getValue()
+    rule = gameResolutionRule,
+    percentage = gameResolutionPercentage,
+    customWidth = AllSettings.customResolutionWidth.state,
+    customHeight = AllSettings.customResolutionHeight.state
 )
 
 /**
@@ -113,8 +124,8 @@ fun computeGameRenderSize(screenSize: IntSize): IntSize = computeGameRenderSize(
  */
 @Composable
 fun rememberGameRenderSize(screenSize: IntSize): IntSize {
-    val rule = AllSettings.resolutionRule.state
-    val percentage = AllSettings.resolutionRatio.state
+    val rule = gameResolutionRule
+    val percentage = gameResolutionPercentage
     val customWidth = AllSettings.customResolutionWidth.state
     val customHeight = AllSettings.customResolutionHeight.state
     return remember(screenSize, rule, percentage, customWidth, customHeight) {
@@ -129,7 +140,7 @@ fun rememberGameRenderSize(screenSize: IntSize): IntSize {
  */
 fun currentGameDisplayLayout(screenSize: IntSize): GameDisplayLayout {
     val renderSize = computeGameRenderSize(screenSize)
-    return if (AllSettings.resolutionRule.state == ResolutionRule.CUSTOM) {
+    return if (gameResolutionRule == ResolutionRule.CUSTOM) {
         computeGameDisplayLayout(screenSize, renderSize)
     } else {
         GameDisplayLayout(

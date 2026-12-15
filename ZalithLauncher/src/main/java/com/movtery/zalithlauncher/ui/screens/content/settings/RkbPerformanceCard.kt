@@ -50,6 +50,7 @@ fun RkbPerformanceCard(modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ArvexOptimizerSection()
             RkbProfileSection()
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TitleAndSummary(
@@ -105,7 +106,7 @@ private fun RkbProfileSection() {
     var refresh by remember { mutableIntStateOf(0) }
     val sessions = remember(refresh) { RkbSessionStats.recent().takeLast(5).reversed() }
 
-    Text("Performance profile", style = MaterialTheme.typography.titleSmall)
+    Text("Global profile · used without an instance plan", style = MaterialTheme.typography.titleSmall)
     val refreshHz = remember { RkbDeviceProbe.refreshRateHz(context) }
     val advice = remember(device) {
         val names = runCatching { Renderers.getRenderers().map { it.getRendererName() } }.getOrDefault(emptyList())
@@ -164,7 +165,7 @@ private fun RkbProfileSection() {
     } else {
         sessions.forEach { s ->
             Text(
-                RkbPerfProfile.fromId(s.profile).label + " \u2022 " + s.version + " \u2022 " + s.xmxMb + " MB heap" +
+                (s.profile.takeIf { it.startsWith("ARVEX ") } ?: RkbPerfProfile.fromId(s.profile).label) + " \u2022 " + s.version + " \u2022 " + s.xmxMb + " MB heap" +
                     "\nPLAY to Minecraft start: " + fmtMs(s.toGameMainMs) +
                     "  |  to sound engine (startup proxy): " + fmtMs(s.toSoundReadyMs) +
                     "\nLast singleplayer world load: " + fmtMs(s.lastWorldLoadMs) +

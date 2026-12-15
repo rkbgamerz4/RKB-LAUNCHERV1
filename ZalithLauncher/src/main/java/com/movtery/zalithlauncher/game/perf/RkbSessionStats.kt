@@ -8,7 +8,7 @@
  *    the ones listed in [RkbLogMilestones] are used; anything not observed is stored empty and shown as
  *    "not detected". Remote-server joins cannot be detected reliably from the client log, so they are NOT measured.
  *  - The PLAY timestamp is consumed (deleted) when a session starts, so an old value can never be reused.
- *  - State is saved every 5 s, atomically (temp file + rename), and synchronously from [stop].
+ *  - State is saved periodically and synchronously from [stop].
  */
 package com.movtery.zalithlauncher.game.perf
 
@@ -161,13 +161,17 @@ object RkbSessionStats {
             val l = Live(now, takePressTime(now), RkbDeviceProbe.refreshRateHz(appContext))
             live = l
             save(l) // an early record exists even if the game dies right away
-            job = CoroutineScope(Dispatchers.IO).launch { sampleLoop(l, logFile) }
+            val optimizer = ArvexOptimizer.session
+            job = CoroutineScope(Dispatchers.IO).launch { sampleLoop(l, logFile, optimizer) }
         }
     }
 
-    private suspend fun sampleLoop(l: Live, logFile: File) {
+    private suspend fun sampleLoop(l: Live, logFile: File, optimizer: ArvexOptimizer.Session?) {
         var offset = 0L
         var lastFpsSample = 0L
+        var lastProcessSample = 0L
+        var thermal: Int? = null
+        val started = android.os.SystemClock.elapsedRealtime()
         var lastSave = System.currentTimeMillis()
         var minecraftSeen = false
         val partial = StringBuilder()
@@ -179,10 +183,11 @@ object RkbSessionStats {
                 val now = System.currentTimeMillis()
                 var receivedLogBytes = false
                 runCatching {
-                    if (logFile.exists() && logFile.length() > offset) {
+                    val length = logFile.length()
+                    if (length > offset) {
                         RandomAccessFile(logFile, "r").use { raf ->
                             raf.seek(offset)
-                            val buf = ByteArray((logFile.length() - offset).coerceAtMost(256 * 1024).toInt())
+                            val buf = ByteArray((length - offset).coerceAtMost(256 * 1024).toInt())
                             val n = raf.read(buf)
                             if (n > 0) {
                                 receivedLogBytes = true
@@ -202,7 +207,7 @@ object RkbSessionStats {
                                 // The JVM accepted its options and Minecraft is logging: the profile launch worked.
                                 RkbPerfGuard.clearPending(dir())
                             }
-                            handleLine(l, line, now)
+                            handleLine(l, line, now, optimizer)
                         }
                         partial.delete(0, lineStart)
                     }
@@ -211,33 +216,42 @@ object RkbSessionStats {
                 if (now - lastFpsSample >= 1000) {
                     lastFpsSample = now
                     val f = runCatching { CallbackBridge.getCurrentFps() }.getOrDefault(0)
-                    val proc = sampler.sample(now)
+                    val proc = if (now - lastProcessSample >= (optimizer?.processSeconds ?: 1) * 1000L) {
+                        lastProcessSample = now
+                        sampler.sample(now)
+                    } else null
+                    if (proc != null) thermal = thermalNow()
+                    runCatching { context?.let { optimizer?.sample(it, f, thermal) } }
                     synchronized(l) {
                         l.fps.add(f)
-                        l.maxThermal = maxOfNullable(l.maxThermal, thermalNow())
-                        proc.coresBusy?.let { l.cpuSum += it; l.cpuSamples++ }
-                        proc.rssKb?.let { if (it > l.peakRssKb) l.peakRssKb = it }
+                        l.maxThermal = maxOfNullable(l.maxThermal, thermal)
+                        proc?.coresBusy?.let { l.cpuSum += it; l.cpuSamples++ }
+                        proc?.rssKb?.let { if (it > l.peakRssKb) l.peakRssKb = it }
                     }
                 }
-                if (now - lastSave >= 5_000) {
+                if (now - lastSave >= (optimizer?.saveSeconds ?: 5) * 1000L) {
                     lastSave = now
-                    RkbFrameStats.read()?.let { l.frame = it } // sorts <= 32768 numbers, off the render thread
+                    RkbFrameStats.read()?.let { l.frame = it }
                     RkbRenderStats.read()?.let { l.render = it }
                     save(l)
                 }
                 // faster polling only while startup milestones are still pending
-                delay(if (synchronized(l) { l.soundReady } == null) 250L else 1000L)
+                val starting = synchronized(l) { l.soundReady } == null &&
+                    (optimizer == null || android.os.SystemClock.elapsedRealtime() - started < 90000)
+                delay(if (starting) 250L else 1000L)
             }
         } finally {
             save(l) // runs when the job is cancelled too
         }
     }
 
-    private fun handleLine(l: Live, line: String, now: Long) {
+    private fun handleLine(l: Live, line: String, now: Long, optimizer: ArvexOptimizer.Session?) {
         if (line.startsWith("RKB_RENDERER_INFO ")) {
             synchronized(l) { l.rendererInfo = line.removePrefix("RKB_RENDERER_INFO ").replace('\t', ' ') }
         }
-        val m = RkbLogMilestones.match(line) ?: return
+        val m = RkbLogMilestones.match(line)
+        optimizer?.line(line, m)
+        if (m == null) return
         when (m) {
             RkbMilestone.GameMain -> com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("minecraft_setting_user_log_observed")
             RkbMilestone.SoundReady -> com.movtery.zalithlauncher.game.launch.RkbLaunchTrace.mark("sound_ready_log_observed")

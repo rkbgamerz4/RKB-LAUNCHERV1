@@ -87,6 +87,7 @@ import com.movtery.zalithlauncher.game.launch.GameService
 import com.movtery.zalithlauncher.game.launch.JvmLaunchInfo
 import com.movtery.zalithlauncher.game.launch.JvmLauncher
 import com.movtery.zalithlauncher.game.launch.LaunchConfig
+import com.movtery.zalithlauncher.game.perf.ArvexOptimizer
 import com.movtery.zalithlauncher.game.launch.Launcher
 import com.movtery.zalithlauncher.game.launch.handler.AbstractHandler
 import com.movtery.zalithlauncher.game.launch.handler.GameHandler
@@ -111,6 +112,7 @@ import com.movtery.zalithlauncher.ui.theme.ZalithLauncherTheme
 import com.movtery.zalithlauncher.ui.toAndroidString
 import com.movtery.zalithlauncher.utils.computeGameDisplayLayout
 import com.movtery.zalithlauncher.utils.computeGameRenderSize
+import com.movtery.zalithlauncher.utils.gameResolutionRule
 import com.movtery.zalithlauncher.utils.device.PhysicalMouseChecker
 import com.movtery.zalithlauncher.utils.getDisplayFriendlyRes
 import com.movtery.zalithlauncher.utils.getParcelableSafely
@@ -201,6 +203,7 @@ class VMViewModel : ViewModel() {
                 val config: LaunchConfig = bundle.getParcelableSafely(INTENT_GAME_CONFIG, LaunchConfig::class.java)
                     ?: throw IllegalStateException("No launch config has been set.")
 
+                ArvexOptimizer.prepare(activity, config.version)
                 val launcher = GameLauncher(
                     activity = activity,
                     config = config,
@@ -239,6 +242,7 @@ class VMViewModel : ViewModel() {
                 )
             }
             bundle.getBoolean(INTENT_RUN_JAR) -> {
+                ArvexOptimizer.prepare(activity, null)
                 val jvmLaunchInfo: JvmLaunchInfo = bundle.getParcelableSafely(INTENT_JAR_INFO, JvmLaunchInfo::class.java)
                     ?: throw IllegalStateException("No launch jar info has been set.")
 
@@ -548,12 +552,14 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
 
     override fun onResume() {
         super.onResume()
+        ArvexOptimizer.foreground = true
         withHandler { onResume() }
         CallbackBridge.nativeSetWindowAttrib(LwjglGlfwKeycode.GLFW_FOCUSED, 1)
         CallbackBridge.nativeSetWindowAttrib(LwjglGlfwKeycode.GLFW_HOVERED, 1)
     }
 
     override fun onPause() {
+        ArvexOptimizer.foreground = false
         super.onPause()
         withHandler { onPause() }
         CallbackBridge.resetInputState()
@@ -789,6 +795,12 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
     /** 在与当前模式同分辨率的档位中取最高刷新率档（只比同分辨率，避免选到低分辨率高刷档） */
     private fun maxRefreshRateMode(display: Display): Display.Mode {
         val current = display.mode
+        val target = ArvexOptimizer.session?.plan?.takeIf { it.pacing }?.mode?.displayHz ?: 0
+        if (target > 0) {
+            return display.supportedModes.filter {
+                it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
+            }.minByOrNull { kotlin.math.abs(it.refreshRate - target) } ?: current
+        }
         return display.supportedModes.fold(current) { best, mode ->
             if (mode.physicalWidth == current.physicalWidth &&
                 mode.physicalHeight == current.physicalHeight &&
@@ -955,7 +967,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
 
             //游戏模式下使用自定义分辨率时，游戏画面等比缩放居中显示（黑边）
             val letterboxed = withHandler { type } == HandlerType.GAME &&
-                    AllSettings.resolutionRule.state == ResolutionRule.CUSTOM
+                    gameResolutionRule == ResolutionRule.CUSTOM
             val renderSize = rememberGameRenderSize(screenSize)
             val displaySize = if (letterboxed) computeGameDisplayLayout(screenSize, renderSize).displaySize else screenSize
 

@@ -91,9 +91,20 @@ uint64_t rkb_fs_tick(void) {
     return now_us;
 }
 
-static int cmp_u32(const void *a, const void *b) {
-    uint32_t x = *(const uint32_t *) a, y = *(const uint32_t *) b;
-    return (x > y) - (x < y);
+enum { BUCKET_WIDTH = 1024, BUCKET_COUNT = RKB_FS_STALL_US / BUCKET_WIDTH + 1 };
+
+static uint32_t percentile_us(const uint32_t *values, size_t count, const uint32_t *buckets, size_t rank) {
+    size_t bucket = 0;
+    while (rank > buckets[bucket]) rank -= buckets[bucket++];
+    uint32_t base = bucket * BUCKET_WIDTH;
+    uint32_t fine[BUCKET_WIDTH] = {0};
+    for (size_t index = 0; index < count; index++) {
+        uint32_t offset = values[index] - base;
+        if (offset < BUCKET_WIDTH) fine[offset]++;
+    }
+    uint32_t offset = 0;
+    while (rank > fine[offset]) rank -= fine[offset++];
+    return base + offset;
 }
 
 static uint64_t fps_of(uint64_t us) { return us == 0 ? 0 : 1000000u / us; }
@@ -114,25 +125,29 @@ int rkb_fs_snapshot(rkb_frame_snapshot *out) {
         /* newest n entries: indices total-n .. total-1 */
         copy[i] = (uint32_t) atomic_load_explicit(&g_deltas[(total - n + i) & (RKB_FS_CAPACITY - 1)], memory_order_acquire);
     }
-    qsort(copy, (size_t) n, sizeof(uint32_t), cmp_u32);
-
+    uint32_t buckets[BUCKET_COUNT] = {0};
+    uint32_t maximum = 0;
     uint64_t sum = 0, hitches = 0;
     for (uint64_t i = 0; i < n; i++) {
+        buckets[copy[i] / BUCKET_WIDTH]++;
+        if (copy[i] > maximum) maximum = copy[i];
         sum += copy[i];
         if (copy[i] > RKB_FS_HITCH_US) hitches++;
     }
     /* nearest-rank percentile: index = ceil(p * n) - 1 */
     uint64_t i99 = (n * 99u + 99u) / 100u;          /* ceil(0.99 n) */
     uint64_t i999 = (n * 999u + 999u) / 1000u;      /* ceil(0.999 n) */
+    uint32_t p99 = percentile_us(copy, n, buckets, i99);
+    uint32_t p999 = percentile_us(copy, n, buckets, i999);
     rkb_frame_snapshot snapshot = {
         .frames = n,
         .avg_fps = sum == 0 ? 0 : (n * 1000000u) / sum,
-        .low1_fps = fps_of(copy[i99 - 1]),
-        .low01_fps = fps_of(copy[i999 - 1]),
-        .p50_us = copy[(n + 1) / 2 - 1],
-        .p99_us = copy[i99 - 1],
-        .p999_us = copy[i999 - 1],
-        .max_us = copy[n - 1],
+        .low1_fps = fps_of(p99),
+        .low01_fps = fps_of(p999),
+        .p50_us = percentile_us(copy, n, buckets, (n + 1) / 2),
+        .p99_us = p99,
+        .p999_us = p999,
+        .max_us = maximum,
         .hitches = hitches,
         .stalls = atomic_load_explicit(&g_stalls, memory_order_relaxed)
     };

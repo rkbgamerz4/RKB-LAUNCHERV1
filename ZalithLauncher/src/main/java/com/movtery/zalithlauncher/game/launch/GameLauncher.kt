@@ -38,6 +38,8 @@ import com.movtery.zalithlauncher.game.addons.modloader.ModLoader
 import com.movtery.zalithlauncher.game.download.game.parseLibraryComponents
 import com.movtery.zalithlauncher.game.multirt.Runtime
 import com.movtery.zalithlauncher.game.multirt.RuntimesManager
+import com.movtery.zalithlauncher.game.perf.ArvexOptimizer
+import com.movtery.zalithlauncher.game.perf.RkbSessionStats
 import com.movtery.zalithlauncher.game.plugin.Plugin
 import com.movtery.zalithlauncher.game.plugin.driver.DriverPluginManager
 import com.movtery.zalithlauncher.game.plugin.renderer.RendererPluginManager
@@ -83,6 +85,7 @@ class GameLauncher(
     openPath: (folder: File) -> Unit
 ) : Launcher(onExit, openPath) {
     private lateinit var gameManifest: GameManifest
+    private var instanceVmOptions: List<String> = emptyList()
     private var jnaDir: File? = null
     private val offlineServer = OfflineYggdrasilServer(0)
 
@@ -232,12 +235,27 @@ class GameLauncher(
     }
 
     override fun progressFinalUserArgs(args: MutableList<String>, ramAllocation: Int) {
-        val ram = version.getRamAllocation(activity)
+        val original = version.getRamAllocation(activity)
+        val session = ArvexOptimizer.session
+        val plan = session?.plan
+        val ram = if (plan == null) original else {
+            check(runtime.javaVersion >= (gameManifest.javaVersion?.majorVersion ?: 8)) {
+                "Select a compatible Java runtime or restore the previous optimizer settings."
+            }
+            checkNotNull(plan.heap(ArvexOptimizer.budget(activity), original)) {
+                "Insufficient free memory for this plan. Close other apps or restore previous settings."
+            }
+        }
         super.progressFinalUserArgs(args, ram)
         if (Renderers.isCurrentRendererValid()) {
             args.add("-Dorg.lwjgl.opengl.libname=${getRendererLibrary()}")
         }
-        // RKB: opt-in performance profile. Balanced adds NOTHING to the arguments (identical to before).
+        if (plan != null) {
+            val added = plan.tune(args, ram, runtime.javaVersion, isServerVm(), instanceVmOptions)
+            val effectiveHeap = plan.instanceMaximum(instanceVmOptions) ?: ram
+            RkbSessionStats.noteLaunch(version.getVersionName(), "ARVEX ${plan.tier.name}/${plan.mode.name}", effectiveHeap, added)
+            return
+        }
         runCatching {
             val dir = com.movtery.zalithlauncher.path.PathManager.DIR_FILES_PRIVATE
             var profile = com.movtery.zalithlauncher.game.perf.RkbPerfProfile.fromId(AllSettings.rkbPerfProfile.getValue())
@@ -295,6 +313,11 @@ class GameLauncher(
                 getCacioJavaArgs(screenSize, isJava8)
             }
         ).getAllArgs()
+        if (ArvexOptimizer.session != null) {
+            instanceVmOptions = launchArgs.takeWhile { it != "mio.Wrapper" }.filter {
+                it.startsWith("-X")
+            }
+        }
         RkbLaunchTrace.mark("launch_arguments_ready")
 
         tryStartTouchProxy()
