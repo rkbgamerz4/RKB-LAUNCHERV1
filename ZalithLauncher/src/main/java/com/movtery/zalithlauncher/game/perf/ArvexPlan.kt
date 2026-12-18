@@ -76,16 +76,53 @@ data class ArvexPlan(
         it.startsWith("-Xmx") || it.startsWith("-XX:MaxHeapSize=")
     }?.let { heapMiB(it) }
 
+    /** Parse a heap argument like "-XmxN[G|M|K]" or "-XX:MaxHeapSize=N[G|M|K]" into MiB. */
+    private fun parseHeapMiB(arg: String): Int {
+        val afterPrefix = arg.drop(4) // removes "-Xmx" or "-XX:"
+        val valuePart = afterPrefix.substringAfter('=').lowercase()
+        val unit = valuePart.lastOrNull() ?: 'm'
+        val amountStr = if (unit.isLetter()) valuePart.dropLast(1) else valuePart
+        val amount = amountStr.toLongOrNull() ?: return heap
+        return when (unit) {
+            'g' -> ((amount * (1L shl 30) + 1048575) shr 20).toInt()
+            'm' -> ((amount * (1L shl 20) + 1048575) shr 20).toInt()
+            'k' -> ((amount * 1024L + 1048575) shr 20).toInt()
+            else -> heap // unknown unit, fall back to configured heap
+        }
+    }
+
     fun tune(args: MutableList<String>, heap: Int, java: Int, server: Boolean, later: List<String> = emptyList()): List<String> {
         val initial = later.filter { it.startsWith("-Xms") || it.startsWith("-XX:InitialHeapSize=") }
         val maximum = instanceMaximum(later)
         val limit = maximum ?: heap
-        require(limit in 1..heap && initial.all { heapMiB(it) in 0..limit }) {
+        require(limit in 1..heap && initial.all { parseHeapMiB(it) in 0..limit }) {
             "Instance heap options exceed the optimizer budget. Review memory settings or restore previous settings."
         }
-        if (maximum != null) args.removeAll { it.startsWith("-Xmx") }
-        if (initial.isNotEmpty()) args.removeAll { it.startsWith("-Xms") }
-        else if (limit < heap && args.removeAll { it.startsWith("-Xms") }) args.add("-Xms${limit}M")
+
+        // Only remove/re-add -Xmx if the user's actual value in args differs from the calculated limit
+        val userXmx = args.find { it.startsWith("-Xmx") || it.startsWith("-XX:MaxHeapSize=") }
+        if (maximum != null && userXmx != null) {
+            val userParsed = parseHeapMiB(userXmx)
+            val limitParsed = parseHeapMiB("-Xmx${limit}M")
+            if (userParsed != limitParsed) {
+                args.removeAll { it.startsWith("-Xmx") || it.startsWith("-XX:MaxHeapSize=") }
+                args.add("-Xmx${limit}M")
+            }
+        }
+
+        // Only remove/re-add -Xms if the user's actual value in args differs from the calculated limit
+        val userXms = args.find { it.startsWith("-Xms") || it.startsWith("-XX:InitialHeapSize=") }
+        if (initial.isNotEmpty() && userXms != null) {
+            val userParsed = parseHeapMiB(userXms)
+            val limitParsed = parseHeapMiB("-Xms${limit}M")
+            if (userParsed != limitParsed) {
+                args.removeAll { it.startsWith("-Xms") || it.startsWith("-XX:InitialHeapSize=") }
+                args.add("-Xms${limit}M")
+            }
+        } else if (initial.isNotEmpty() && userXms == null && limit < heap) {
+            // No user -Xms set and limit < heap; add it
+            args.add("-Xms${limit}M")
+        }
         if (!jvm || !server || java < 17 || heap < 512) return emptyList()
         val changes = mutableListOf<String>()
         if (args.none { it.startsWith("-XX:InitialHeapSize=") } && args.removeAll { it.startsWith("-Xms") }) {
