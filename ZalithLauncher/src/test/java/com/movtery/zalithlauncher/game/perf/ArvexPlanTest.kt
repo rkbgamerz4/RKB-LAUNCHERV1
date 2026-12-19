@@ -83,12 +83,27 @@ class ArvexPlanTest {
     @Test fun safeInstanceHeapWinsWithoutDuplicates() {
         val args = mutableListOf("-Xms2048M", "-Xmx2048M")
         val later = listOf("-Xms512m", "-Xmx1G")
-        assertEquals(1024, plan.instanceMaximum(later))
+        assertEquals(1024, plan.instanceMaximum(later, 2048))
         assertTrue(plan.tune(args, 2048, 21, true, later).isEmpty())
         assertTrue(args.isEmpty())
         val smaller = mutableListOf("-Xms2048M", "-Xmx2048M")
         plan.tune(smaller, 2048, 21, true, listOf("-XX:MaxHeapSize=1073741824"))
         assertEquals(listOf("-Xms512M"), smaller)
+    }
+
+    @Test fun heapArgumentParsingSupportsUnitsAndConfiguredFallback() {
+        assertEquals(1024, plan.instanceMaximum(listOf("-Xmx1024M"), 2048))
+        assertEquals(1024, plan.instanceMaximum(listOf("-Xmx1G"), 2048))
+        assertEquals(1024, plan.instanceMaximum(listOf("-XX:MaxHeapSize=1048576K"), 2048))
+        assertEquals(2048, plan.instanceMaximum(listOf("-Xmxnot-a-number"), 2048))
+        assertEquals(2048, plan.instanceMaximum(listOf("-Xmx1T"), 2048))
+
+        for (initial in listOf("-Xms1048576K", "-XX:InitialHeapSize=1G", "-Xmsnot-a-number", "-Xms1T")) {
+            val result = runCatching {
+                plan.tune(mutableListOf("-Xmx2048M"), 2048, 21, true, listOf(initial, "-Xmx2G"))
+            }
+            assertTrue("Unexpected failure for $initial", result.isSuccess)
+        }
     }
 
     @Test fun conflictingInstanceHeapFailsBeforeMutation() {

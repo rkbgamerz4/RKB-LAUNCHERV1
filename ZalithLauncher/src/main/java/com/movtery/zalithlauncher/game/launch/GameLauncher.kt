@@ -258,7 +258,7 @@ class GameLauncher(
         }
         if (plan != null) {
             val added = plan.tune(args, ram, runtime.javaVersion, isServerVm(), instanceVmOptions)
-            val effectiveHeap = plan.instanceMaximum(instanceVmOptions) ?: ram
+            val effectiveHeap = plan.instanceMaximum(instanceVmOptions, ram) ?: ram
             RkbSessionStats.noteLaunch(version.getVersionName(), "ARVEX ${plan.tier.name}/${plan.mode.name}", effectiveHeap, added)
             return
         }

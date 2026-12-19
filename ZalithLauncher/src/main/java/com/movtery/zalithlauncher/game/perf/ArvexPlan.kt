@@ -72,38 +72,38 @@ data class ArvexPlan(
 
     fun options(): Map<String, String> = if (!graphics) emptyMap() else graphicsValues().filterKeys { it !in excluded }
 
-    internal fun instanceMaximum(later: List<String>): Int? = later.lastOrNull {
+    internal fun instanceMaximum(later: List<String>, fallback: Int): Int? = later.lastOrNull {
         it.startsWith("-Xmx") || it.startsWith("-XX:MaxHeapSize=")
-    }?.let { heapMiB(it) }
+    }?.let { parseHeapMiB(it, fallback) }
 
     /** Parse a heap argument like "-XmxN[G|M|K]" or "-XX:MaxHeapSize=N[G|M|K]" into MiB. */
-    private fun parseHeapMiB(arg: String): Int {
+    private fun parseHeapMiB(arg: String, fallback: Int): Int {
         val afterPrefix = arg.drop(4) // removes "-Xmx" or "-XX:"
         val valuePart = afterPrefix.substringAfter('=').lowercase()
         val unit = valuePart.lastOrNull() ?: 'm'
         val amountStr = if (unit.isLetter()) valuePart.dropLast(1) else valuePart
-        val amount = amountStr.toLongOrNull() ?: return heap
+        val amount = amountStr.toLongOrNull() ?: return fallback
         return when (unit) {
             'g' -> ((amount * (1L shl 30) + 1048575) shr 20).toInt()
             'm' -> ((amount * (1L shl 20) + 1048575) shr 20).toInt()
             'k' -> ((amount * 1024L + 1048575) shr 20).toInt()
-            else -> heap // unknown unit, fall back to configured heap
+            else -> fallback // unknown unit, fall back to configured heap
         }
     }
 
     fun tune(args: MutableList<String>, heap: Int, java: Int, server: Boolean, later: List<String> = emptyList()): List<String> {
         val initial = later.filter { it.startsWith("-Xms") || it.startsWith("-XX:InitialHeapSize=") }
-        val maximum = instanceMaximum(later)
+        val maximum = instanceMaximum(later, heap)
         val limit = maximum ?: heap
-        require(limit in 1..heap && initial.all { parseHeapMiB(it) in 0..limit }) {
+        require(limit in 1..heap && initial.all { parseHeapMiB(it, heap) in 0..limit }) {
             "Instance heap options exceed the optimizer budget. Review memory settings or restore previous settings."
         }
 
         // Only remove/re-add -Xmx if the user's actual value in args differs from the calculated limit
         val userXmx = args.find { it.startsWith("-Xmx") || it.startsWith("-XX:MaxHeapSize=") }
         if (maximum != null && userXmx != null) {
-            val userParsed = parseHeapMiB(userXmx)
-            val limitParsed = parseHeapMiB("-Xmx${limit}M")
+            val userParsed = parseHeapMiB(userXmx, heap)
+            val limitParsed = parseHeapMiB("-Xmx${limit}M", heap)
             if (userParsed != limitParsed) {
                 args.removeAll { it.startsWith("-Xmx") || it.startsWith("-XX:MaxHeapSize=") }
                 args.add("-Xmx${limit}M")
@@ -113,8 +113,8 @@ data class ArvexPlan(
         // Only remove/re-add -Xms if the user's actual value in args differs from the calculated limit
         val userXms = args.find { it.startsWith("-Xms") || it.startsWith("-XX:InitialHeapSize=") }
         if (initial.isNotEmpty() && userXms != null) {
-            val userParsed = parseHeapMiB(userXms)
-            val limitParsed = parseHeapMiB("-Xms${limit}M")
+            val userParsed = parseHeapMiB(userXms, heap)
+            val limitParsed = parseHeapMiB("-Xms${limit}M", heap)
             if (userParsed != limitParsed) {
                 args.removeAll { it.startsWith("-Xms") || it.startsWith("-XX:InitialHeapSize=") }
                 args.add("-Xms${limit}M")
