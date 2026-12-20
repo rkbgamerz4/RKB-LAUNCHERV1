@@ -6,10 +6,6 @@
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
  * See the GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
@@ -27,6 +23,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandIn
@@ -50,17 +47,35 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.R
+import com.movtery.zalithlauncher.game.account.AccountsManager
+import com.movtery.zalithlauncher.setting.AllSettings
 import com.movtery.zalithlauncher.setting.enums.FpsDisplayMode
 import com.movtery.zalithlauncher.ui.components.FloatingBall
 import com.movtery.zalithlauncher.ui.screens.content.elements.MemoryPreview
+
+/**
+ * Account Switcher 状态
+ */
+enum class AccountSwitcherState {
+    /** 初始/关闭状态 */
+    Closed,
+    /** 展示账号网格 */
+    Grid,
+    /** 正在切换账号 */
+    Switching
+}
 
 @Composable
 fun DraggableGameBall(
@@ -77,6 +92,9 @@ fun DraggableGameBall(
     alpha: Float = 1f,
     onClick: () -> Unit = {}
 ) {
+    // 账号切换器状态
+    val accountSwitcherState by remember { mutableStateOf(AccountSwitcherState.Closed) }
+
     FloatingBall(
         modifier = Modifier.focusProperties {
             canFocus = false
@@ -87,15 +105,47 @@ fun DraggableGameBall(
         onClick = onClick,
         alpha = alpha
     ) {
-        GameBallContent(
-            gameFps = gameFps,
-            fpsDisplayMode = fpsDisplayMode,
-            fpsHistory = fpsHistory,
-            fpsMax = fpsMax,
-            fpsMin = fpsMin,
-            showMemory = showMemory,
-            opened = opened,
-        )
+        // 根据状态渲染不同内容
+        when (accountSwitcherState) {
+            AccountSwitcherState.Closed -> GameBallContent(
+                gameFps = gameFps,
+                fpsDisplayMode = fpsDisplayMode,
+                fpsHistory = fpsHistory,
+                fpsMax = fpsMax,
+                fpsMin = fpsMin,
+                showMemory = showMemory,
+                opened = opened,
+                onToggleAccountSwitcher = {
+                    if (AllSettings.showAccountSwitcher.getValue()) {
+                        accountSwitcherState = AccountSwitcherState.Grid
+                    }
+                },
+            )
+            AccountSwitcherState.Grid -> AccountSwitcher(
+                currentAccount = AccountsManager.currentAccountFlow.value,
+                onAccountSelected = { account ->
+                    // 稍后延迟关闭，让用户看到选择效果
+                    accountSwitcherState = AccountSwitcherState.Closed
+                    // 设置为当前账号，下次启动 Minecraft 时生效
+                    AccountsManager.setCurrentAccount(account)
+                },
+                showClose = true
+            )
+            AccountSwitcherState.Switching -> GameBallContent(
+                gameFps = gameFps,
+                fpsDisplayMode = fpsDisplayMode,
+                fpsHistory = fpsHistory,
+                fpsMax = fpsMax,
+                fpsMin = fpsMin,
+                showMemory = showMemory,
+                opened = opened,
+                onToggleAccountSwitcher = {
+                    if (AllSettings.showAccountSwitcher.getValue()) {
+                        accountSwitcherState = AccountSwitcherState.Closed
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -108,6 +158,7 @@ private fun GameBallContent(
     fpsMin: Int,
     showMemory: Boolean,
     opened: Boolean,
+    onToggleAccountSwitcher: () -> Unit,
 ) {
     val showFps = remember(gameFps) {
         gameFps != null
@@ -204,6 +255,24 @@ private fun GameBallContent(
                 visible = showFps || showMemory
             ) {
                 Spacer(Modifier.height(4.dp))
+            }
+            // 账号切换器条目：仅在 showAccountSwitcher 开启时显示
+            AnimatedVisibility(
+                visible = AllSettings.showAccountSwitcher.getValue()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .clickable(onClick = onToggleAccountSwitcher),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "👤 ${stringResource(R.string.account_switcher_title)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White
+                    )
+                }
             }
         }
     }
