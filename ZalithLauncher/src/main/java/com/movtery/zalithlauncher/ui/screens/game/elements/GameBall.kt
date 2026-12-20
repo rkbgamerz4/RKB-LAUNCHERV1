@@ -93,7 +93,7 @@ fun DraggableGameBall(
     onClick: () -> Unit = {}
 ) {
     // 账号切换器状态
-    val accountSwitcherState by remember { mutableStateOf(AccountSwitcherState.Closed) }
+    var accountSwitcherState by remember { mutableStateOf(AccountSwitcherState.Closed) }
 
     FloatingBall(
         modifier = Modifier.focusProperties {
@@ -116,7 +116,7 @@ fun DraggableGameBall(
                 showMemory = showMemory,
                 opened = opened,
                 onToggleAccountSwitcher = {
-                    if (AllSettings.showAccountSwitcher.getValue()) {
+                    if (AllSettings.showAccountSwitcher.state) {
                         accountSwitcherState = AccountSwitcherState.Grid
                     }
                 },
@@ -140,7 +140,7 @@ fun DraggableGameBall(
                 showMemory = showMemory,
                 opened = opened,
                 onToggleAccountSwitcher = {
-                    if (AllSettings.showAccountSwitcher.getValue()) {
+                    if (AllSettings.showAccountSwitcher.state) {
                         accountSwitcherState = AccountSwitcherState.Closed
                     }
                 },
@@ -258,7 +258,7 @@ private fun GameBallContent(
             }
             // 账号切换器条目：仅在 showAccountSwitcher 开启时显示
             AnimatedVisibility(
-                visible = AllSettings.showAccountSwitcher.getValue()
+                visible = AllSettings.showAccountSwitcher.state
             ) {
                 Row(
                     modifier = Modifier

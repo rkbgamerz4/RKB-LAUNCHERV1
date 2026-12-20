@@ -1,15 +1,19 @@
 package com.movtery.zalithlauncher.ui.screens.game.elements
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -18,13 +22,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.game.account.Account
 import com.movtery.zalithlauncher.game.account.AccountsManager
 import com.movtery.zalithlauncher.game.account.getAccountTypeName
+import com.movtery.zalithlauncher.game.account.wardrobe.SkinModelType
 import com.movtery.zalithlauncher.ui.components.ModelAnimation
 import com.movtery.zalithlauncher.ui.components.SkinPreview3D
 import com.movtery.zalithlauncher.utils.animation.getAnimateTween
@@ -43,7 +51,7 @@ fun AccountSwitcher(
     val accounts = AccountsManager.accountsFlow.value
 
     // 卡片网格的固定列数（最多 3 列）
-    val columns = if (accounts.size >= 3) 3 else accounts.size.max(1)
+    val columns = if (accounts.size >= 3) 3 else accounts.size.coerceAtLeast(1)
     val cardWidth = if (columns >= 3) 120.dp else 160.dp
     val cardHeight = 120.dp
 
@@ -52,7 +60,7 @@ fun AccountSwitcher(
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.9f)),
         verticalArrangement = Arrangement.SpaceBetween,
-        horizontalArrangement = Arrangement.Center
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // 账号卡片网格 - 使用单个 Column 实现网格布局
         if (accounts.isNotEmpty()) {
@@ -61,7 +69,7 @@ fun AccountSwitcher(
                     .fillMaxWidth()
                     .height(accounts.size * (cardHeight + 16.dp).coerceAtLeast(300.dp)),
                 verticalArrangement = Arrangement.SpaceBetween,
-                horizontalArrangement = Arrangement.Center
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 accounts.forEach { account ->
                     AccountCard(
@@ -123,10 +131,10 @@ fun AccountCard(
             .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
             .clickable(onClick = onCardClick),
         shape = RoundedCornerShape(12.dp),
-        elevation = if (isCurrent) 8.dp else 4.dp,
-        colors = CardDefaults.colors(
-            defaultBackgroundColor = Color.Black.copy(alpha = 0.6f),
-            pressedBackgroundColor = Color.Black.copy(alpha = 0.8f)
+        elevation = CardDefaults.cardElevation(if (isCurrent) 8.dp else 4.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.Black.copy(alpha = 0.6f),
+            pressedContainerColor = Color.Black.copy(alpha = 0.8f)
         )
     ) {
         Column(
@@ -178,10 +186,8 @@ fun AccountCard(
             if (isCurrent) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(8.dp),
-                    shape = MaterialTheme.shapes.small,
-                    background = Color.Blue
+                        .size(8.dp)
+                        .background(Color.Blue, MaterialTheme.shapes.small)
                 )
             }
         }
