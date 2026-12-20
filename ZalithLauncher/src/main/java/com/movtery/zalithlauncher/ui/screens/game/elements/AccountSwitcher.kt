@@ -68,7 +68,7 @@ fun AccountSwitcher(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height((cardHeight + 16.dp) * accounts.size.toFloat().coerceAtLeast(300.dp)),
+                    .height((cardHeight.value + 16.dp.value * accounts.size).dp),
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
