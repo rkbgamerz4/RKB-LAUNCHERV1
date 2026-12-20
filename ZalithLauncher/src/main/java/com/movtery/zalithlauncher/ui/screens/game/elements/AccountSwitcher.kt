@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -67,7 +68,8 @@ fun AccountSwitcher(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(accounts.size * (cardHeight + 16.dp).coerceAtLeast(300.dp)),
+                    .height((accounts.size * cardHeight + 16.dp * (accounts.size - 1))
+                        .coerceAtLeast(300.dp)),
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -133,8 +135,7 @@ fun AccountCard(
         shape = RoundedCornerShape(12.dp),
         elevation = CardDefaults.cardElevation(if (isCurrent) 8.dp else 4.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.Black.copy(alpha = 0.6f),
-            pressedContainerColor = Color.Black.copy(alpha = 0.8f)
+            containerColor = Color.Black.copy(alpha = 0.6f)
         )
     ) {
         Column(
@@ -160,7 +161,7 @@ fun AccountCard(
             // 用户名
             Text(
                 modifier = Modifier
-                    .wrapContentSize(align = Alignment.CenterHorizontally)
+                    .wrapContentSize(Alignment.Center)
                     .padding(top = 4.dp),
                 text = account.username,
                 style = MaterialTheme.typography.titleSmall,
@@ -172,7 +173,7 @@ fun AccountCard(
             // 账号类型标签
             Text(
                 modifier = Modifier
-                    .wrapContentSize(align = Alignment.CenterHorizontally)
+                    .wrapContentSize(Alignment.Center)
                     .padding(top = 2.dp),
                 text = getAccountTypeName(account),
                 style = MaterialTheme.typography.bodySmall,
