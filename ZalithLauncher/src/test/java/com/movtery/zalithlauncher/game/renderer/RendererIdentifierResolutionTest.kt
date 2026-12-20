@@ -20,9 +20,14 @@ class RendererIdentifierResolutionTest {
 
     @Test
     fun resolvesLegacyGl4esIdentifiersBeforeCurrentRendererIds() {
-        for (identifier in GL4ESRenderer.getLegacyIdentifiers()) {
+        for (identifier in listOf("opengles2", "opengles2_5")) {
             assertSame(GL4ESRenderer, resolveRendererIdentifier(renderers, identifier))
         }
+    }
+
+    @Test
+    fun resolvesOpenGles3ToNgGl4esNotGl4es() {
+        assertSame(NGGL4ESRenderer, resolveRendererIdentifier(renderers, "opengles3"))
     }
 
     @Test

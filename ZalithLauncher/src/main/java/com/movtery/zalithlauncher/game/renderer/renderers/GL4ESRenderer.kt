@@ -25,7 +25,7 @@ object GL4ESRenderer : RendererInterface {
 
     override fun getUniqueIdentifier(): String = "8b52d82d-8f6d-4d3a-a767-dc93f8b72fc7"
 
-    override fun getLegacyIdentifiers(): Set<String> = setOf("opengles2", "opengles2_5", "opengles3")
+    override fun getLegacyIdentifiers(): Set<String> = setOf("opengles2", "opengles2_5")
 
     override fun getRendererName(): String = "GL4ES"
 
