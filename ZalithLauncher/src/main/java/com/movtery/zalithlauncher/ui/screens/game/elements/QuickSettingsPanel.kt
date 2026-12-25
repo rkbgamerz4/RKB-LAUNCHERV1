@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import org.lwjgl.glfw.CallbackBridge
+import org.lwjgl.glfw.CallbackBridge as LwjglCallbackBridge
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.game.perf.ArvexOptimizer
 import com.movtery.zalithlauncher.setting.AllSettings
+import com.movtery.zalithlauncher.setting.unit.floatRange
 import com.movtery.zalithlauncher.ui.components.BackgroundCard
 import com.movtery.zalithlauncher.ui.components.MenuListLayout
 import com.movtery.zalithlauncher.ui.components.MenuSliderLayout
@@ -35,7 +36,6 @@ import com.movtery.zalithlauncher.ui.theme.cardColor
 import com.movtery.zalithlauncher.ui.theme.cardTitleColor
 import com.movtery.zalithlauncher.ui.theme.onCardColor
 import com.movtery.zalithlauncher.ui.control.gyroscope.isGyroscopeAvailable
-import org.lwjgl.glfw.CallbackBridge
 
 /**
  * In-game Quick Settings side panel.
@@ -164,17 +164,6 @@ fun QuickSettingsPanel(
             )
         }
 
-        // ---- Sustained performance ----
-        item {
-            MenuSwitchButton(
-                modifier = Modifier.fillMaxWidth(),
-                text = stringResource(R.string.settings_sustained_performance_title),
-                switch = AllSettings.sustainedPerformance.state,
-                onSwitch = { AllSettings.sustainedPerformance.save(it) },
-                color = color,
-                contentColor = contentColor,
-            )
-        }
     }
 }
 
@@ -189,7 +178,7 @@ private fun DiagnosticHudCard(
     val totalMb = (memInfo.totalMem shr 20).toInt()
     val availMb = (memInfo.availMem shr 20).toInt()
     val usedMb = totalMb - availMb
-    val fps = remember { CallbackBridge.getCurrentFps() }
+    val fps = remember { LwjglCallbackBridge.getCurrentFps() }
 
     BackgroundCard(
         modifier = Modifier.fillMaxWidth(),
