@@ -36,8 +36,9 @@ SDL_Window *SDL_CreateWindowWithProperties(uint32_t props);
 void SDL_DestroyWindow(SDL_Window *window);
 void *SDL_EGL_GetProcAddress(const char *proc);
 
-// egl_bridge.c（libpojavexec.so），SDL 路径下经 EGL 交换代理计帧
-void calculateFPS(void);
+// egl_bridge.c（libpojavexec.so），SDL 路径下经 EGL 交换代理读取渲染器信息
+// 注意：calculateFPS() 不再由这里调用，帧计数唯一由 egl_bridge.c:pojavSwapBuffers() 负责，
+// 避免同一帧被 pojavSwapBuffers() 和 proxyEglSwapBuffers() 各记一次。
 void rkbLogRendererInfo(const char *path);
 
 // input_bridge_v3.c（libpojavexec.so），SDL 主窗口创建/销毁时同步指针，供文本输入通道判定渲染路径
@@ -258,7 +259,8 @@ static EGLBoolean proxyEglSwapBuffers(EGLDisplay dpy, void *surface) {
         LOG_TO_E("SDL_Hook: eglSwapBuffers was not resolved");
         return 0;
     }
-    calculateFPS();
+    // 帧计数由 egl_bridge.c:pojavSwapBuffers()（同一个eglSwapBuffers调用链）唯一统计。
+    // 这里再调用calculateFPS()会把同一帧记两次，导致平均FPS和分位数失真。
     rkbLogRendererInfo("sdl_egl");
     rkb_render_stats_set_backend(RKB_RENDER_BACKEND_SDL_EGL);
     rkb_render_stats_frame_begin();
