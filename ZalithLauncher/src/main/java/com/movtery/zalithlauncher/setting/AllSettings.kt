@@ -499,6 +499,12 @@ object AllSettings : SettingsRegistry() {
     val launcherTaskMenuExpanded = boolSetting("launcherTaskMenuExpanded", true)
 
     /**
+     * Last one-click device optimizer preset applied ("4GB_EFFICIENT", "6GB_BALANCED",
+     * "8GB_HIGH_PERFORMANCE"), or empty when none has been applied.
+     */
+    val quickOptimizerPreset = stringSetting("quickOptimizerPreset", "")
+
+    /**
      * 在游戏菜单悬浮窗上显示帧率
      */
     val showFPS = boolSetting("showFPS", true)
