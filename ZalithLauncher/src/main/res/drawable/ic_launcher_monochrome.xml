@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ARVEX Launcher themed-icon layer: silhouette of the logo (Android 13+ monochrome icons). -->
+<!--  Launcher themed-icon layer: silhouette of the logo (Android 13+ monochrome icons). -->
 <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
     android:src="@drawable/arvex_icon_monochrome"
     android:gravity="fill" />

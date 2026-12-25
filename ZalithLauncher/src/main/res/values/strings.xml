@@ -90,7 +90,7 @@
     <string name="theme_color_embermire">Embermire</string>
     <string name="theme_color_velvet_rose">Velvet Rose</string>
     <string name="theme_color_mistwave">Mistwave</string>
-    <string name="theme_color_rkb">ARVEX Blue</string>
+    <string name="theme_color_rkb">Blue</string>
     <string name="theme_color_glacier">Glacier</string>
     <string name="theme_color_verdant_field">Verdant Twilight</string>
     <string name="theme_color_urban_ash">Urban Ash</string>
@@ -1276,7 +1276,7 @@
     <!-- About -->
     <string name="about_launcher_title">About Launcher</string>
     <string name="about_launcher_version">Launcher Version: %s</string>
-    <string name="about_launcher_author_movtery_title">MovTery</string>
+    <string name="about_launcher_author_movtery_title"> </string>
     <string name="about_launcher_author_movtery_text">Author of Zalith Launcher 2, the base of %s</string>
     <string name="about_launcher_project_link">Project Link</string>
     <string name="about_sponsor">Sponsorship Support</string>

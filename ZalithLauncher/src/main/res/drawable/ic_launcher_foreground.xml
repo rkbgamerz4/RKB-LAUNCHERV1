@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ARVEX Launcher icon foreground: the supplied logo, unmodified colors, transparent around it. -->
+<!--  Launcher icon foreground: the supplied logo, unmodified colors, transparent around it. -->
 <bitmap xmlns:android="http://schemas.android.com/apk/res/android"
     android:src="@drawable/arvex_icon_foreground"
     android:gravity="fill" />
