@@ -13,19 +13,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import org.lwjgl.glfw.CallbackBridge as LwjglCallbackBridge
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.game.perf.ArvexOptimizer
+import com.movtery.zalithlauncher.game.perf.ArvexPreset
+import com.movtery.zalithlauncher.game.version.installed.VersionsManager
 import com.movtery.zalithlauncher.setting.AllSettings
 import com.movtery.zalithlauncher.setting.unit.floatRange
 import com.movtery.zalithlauncher.ui.components.BackgroundCard
@@ -55,6 +63,13 @@ fun QuickSettingsPanel(
     val context = LocalContext.current
     val gyroAvailable = remember(context) { isGyroscopeAvailable(context) }
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var result by remember { mutableStateOf<com.movtery.zalithlauncher.game.perf.ApplyResult?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val version = VersionsManager.currentVersion.collectAsState().value
+    val ramMb = remember(context) { ArvexOptimizer.budget(context).physical }
+    val recommended = remember(ramMb) { ArvexPreset.recommend(ramMb) }
 
     LazyColumn(
         modifier = modifier,
@@ -162,6 +177,88 @@ fun QuickSettingsPanel(
                 color = color,
                 contentColor = contentColor,
             )
+        }
+
+        // ---- Quick Device Optimizer ----
+        item {
+            if (AllSettings.quickOptimizerPreset.state.isNotEmpty()) {
+                BackgroundCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    influencedByBackground = false,
+                    shape = MaterialTheme.shapes.large,
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(all = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_tab_optimizer),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Active: ${AllSettings.quickOptimizerPreset.state}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                        Button(
+                            onClick = {
+                                if (version == null) {
+                                    message = "Select a Minecraft instance first."
+                                    return@Button
+                                }
+                                busy = true
+                                message = null
+                                scope.launch {
+                                    val r = withContext(Dispatchers.IO) {
+                                        recommended.apply(context, version)
+                                    }
+                                    result = r
+                                    message = r.message ?: "Applied ${r.preset.title} successfully."
+                                    busy = false
+                                }
+                            },
+                            enabled = !busy,
+                        ) {
+                            Text("APPLY")
+                        }
+                        message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        result?.let { r ->
+                            if (r.success) {
+                                Text(
+                                    "Preset: ${r.preset.title}\nRAM: ${r.heapMb ?: "n/a"} MB\nRenderer: ${r.renderer ?: "unchanged"}\nResolution: ${r.resolutionScale?.let { "$it%" } ?: "unchanged"}\nFSR: ${if (r.fsrAvailable) "available" else "not supported"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                BackgroundCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    influencedByBackground = false,
+                    shape = MaterialTheme.shapes.large,
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(all = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_tab_optimizer),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "No preset applied",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(onClick = {}, enabled = false) {
+                            Text("SELECT PRESET")
+                        }
+                    }
+                }
+            }
         }
 
     }

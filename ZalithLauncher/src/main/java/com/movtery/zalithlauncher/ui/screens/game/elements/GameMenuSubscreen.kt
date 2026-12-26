@@ -103,7 +103,9 @@ private val controlTabs = listOf(
     //手势控制设置
     IconTab(R.drawable.ic_touch_app_filled),
     //陀螺仪设置
-    IconTab(R.drawable.ic_mobile_rotate_filled)
+    IconTab(R.drawable.ic_mobile_rotate_filled),
+    //快速设置
+    IconTab(R.drawable.ic_settings_filled)
 )
 
 @Composable
@@ -184,6 +186,7 @@ fun GameMenuSubscreen(
                         )
                         3 -> ControlGesture(modifier = Modifier.fillMaxSize())
                         4 -> ControlGyroscope(modifier = Modifier.fillMaxSize())
+                        5 -> QuickSettingsPanel(modifier = Modifier.fillMaxSize())
                     }
                 }
             }
