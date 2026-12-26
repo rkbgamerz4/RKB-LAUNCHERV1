@@ -510,11 +510,6 @@ object AllSettings : SettingsRegistry() {
     val showFPS = boolSetting("showFPS", true)
 
     /**
-     * 在游戏菜单悬浮窗上显示账号切换器
-     */
-    val showAccountSwitcher = boolSetting("showAccountSwitcher", true)
-
-    /**
      * 游戏内帧率的展示模式
      */
     val fpsDisplayMode = enumSetting("fpsDisplayMode", FpsDisplayMode.NUMBER)
