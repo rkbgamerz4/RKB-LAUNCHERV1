@@ -1,0 +1,114 @@
+name: RKB Launcher Debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/control-compatibility
+      - feature/rkb-final-redesign
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rkb-debug-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build RKB Launcher Debug APK (arm64)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
+
+    steps:
+      - name: Verify runner architecture
+        run: |
+          echo "Runner: $(uname -m)"
+          test "$(uname -m)" = "x86_64"
+
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          SDKMGR="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMGR" ]; then
+            SDKMGR="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1)"
+          fi
+          if [ -z "$SDKMGR" ]; then
+            echo "::error::sdkmanager not found"
+            exit 1
+          fi
+
+          echo "Using sdkmanager: $SDKMGR"
+          yes | "$SDKMGR" --licenses >/dev/null || true
+
+          "$SDKMGR" "platform-tools" "platforms;android-37.2" "ndk;25.2.9519653" "cmake;3.22.1" || \
+            "$SDKMGR" "platform-tools" "platforms;android-37" "ndk;25.2.9519653" "cmake;3.22.1"
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Run control compatibility unit tests
+        run: |
+          ./gradlew :LayerController:testDebugUnitTest \
+            --no-daemon \
+            --stacktrace
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LayerController-unit-test-reports
+          path: LayerController/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Build RKB Launcher debug APK
+        run: |
+          ./gradlew :ZalithLauncher:assembleDebug \
+            -Darch=arm64 \
+            --no-daemon \
+            --stacktrace
+
+      - name: Verify debug APK
+        shell: bash
+        run: |
+          shopt -s nullglob
+          apks=(ZalithLauncher/build/outputs/apk/debug/*.apk)
+
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "::error::No debug APK found"
+            exit 1
+          fi
+
+          ls -lh "${apks[@]}"
+          sha256sum "${apks[@]}"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RKB-Launcher-debug-arm64
+          path: ZalithLauncher/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
