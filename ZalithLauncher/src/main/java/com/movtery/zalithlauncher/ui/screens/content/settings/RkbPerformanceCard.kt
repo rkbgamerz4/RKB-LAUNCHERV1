@@ -51,7 +51,6 @@ fun RkbPerformanceCard(modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DevicePresetSection()
             RkbProfileSection()
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TitleAndSummary(

@@ -18,9 +18,23 @@ import com.movtery.zalithlauncher.game.perf.DevicePreset
 import com.movtery.zalithlauncher.game.perf.DevicePresetStore
 import com.movtery.zalithlauncher.setting.AllSettings
 import com.movtery.zalithlauncher.ui.components.TitleAndSummary
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import com.movtery.zalithlauncher.R
 
 @Composable
-internal fun DevicePresetSection() {
+internal fun DevicePresetSection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
     val active = DevicePreset.fromKey(AllSettings.perfPreset.state)
@@ -28,40 +42,86 @@ internal fun DevicePresetSection() {
     val edited = active != null && (AllSettings.resolutionRatio.state != active.resolution ||
             AllSettings.vsyncInZink.state != active.vsync ||
             AllSettings.useSurfaceView.state != active.alternateSurface)
+    val outline = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
-    TitleAndSummary(
-        title = "Quick Device Optimizer",
-        summary = "Sets RAM, resolution, Zink VSync and SurfaceView. Zink VSync affects Zink renderers only; " +
-                "Minecraft's own VSync option is not changed." +
-                (active?.let { " \u2022 ${it.badge} ACTIVE" + if (edited) " (settings edited)" else "" } ?: "")
-    )
-    DevicePreset.entries.forEach { preset ->
-        val heap = remember(preset) { DevicePresetStore.heapFor(context, preset) }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            TitleAndSummary(
-                modifier = Modifier.weight(1f),
-                title = preset.title,
-                summary = if (heap == null) "Unavailable: this device cannot safely give a 4096 MB heap."
-                else "$heap MB RAM \u2022 ${preset.resolution}% resolution \u2022 Zink VSync " +
-                        (if (preset.vsync) "on" else "off") +
-                        " \u2022 SurfaceView " + (if (preset.alternateSurface) "on" else "off") +
-                        "\nNot available in ARVEX: ${preset.unavailable}"
-            )
-            OutlinedButton(
-                enabled = heap != null,
-                onClick = { message = DevicePresetStore.apply(context, preset) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("APPLY")
+                Tile {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_settings_filled),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                TitleAndSummary(
+                    modifier = Modifier.weight(1f),
+                    title = "Quick Device Optimizer",
+                    summary = "1-Click hardware calibration for RAM, resolution & Zink VSync"
+                )
+                if (active != null) {
+                    Surface(shape = CircleShape, color = Color.Transparent, border = outline) {
+                        Text(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            text = "${active.badge} ACTIVE" + if (edited) " (EDITED)" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
+            DevicePreset.entries.forEach { preset ->
+                val heap = remember(preset) { DevicePresetStore.heapFor(context, preset) }
+                Surface(shape = RoundedCornerShape(14.dp), color = Color.Transparent, border = outline) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Tile {
+                            Text(preset.badge.replace("B", ""),
+                                style = MaterialTheme.typography.titleSmall)
+                        }
+                        TitleAndSummary(
+                            modifier = Modifier.weight(1f),
+                            title = preset.title,
+                            summary = if (heap == null) "Unavailable: this device cannot safely give a 4096 MB heap."
+                            else "$heap MB RAM \u2022 ${preset.resolution}% Resolution \u2022 Zink VSync " +
+                                    (if (preset.vsync) "On" else "Off") +
+                                    " \u2022 SurfaceView " + (if (preset.alternateSurface) "On" else "Off")
+                        )
+                        Button(
+                            enabled = heap != null,
+                            onClick = { message = DevicePresetStore.apply(context, preset) }
+                        ) {
+                            Text("APPLY")
+                        }
+                    }
+                }
+            }
+            if (active != null && AllSettings.perfPresetBackup.state.isNotEmpty()) {
+                OutlinedButton(onClick = { message = DevicePresetStore.restore(context) }) {
+                    Text("Restore Previous Settings")
+                }
+            }
+            message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
-    if (active != null && AllSettings.perfPresetBackup.state.isNotEmpty()) {
-        OutlinedButton(onClick = { message = DevicePresetStore.restore(context) }) {
-            Text("Restore Previous Settings")
-        }
+}
+
+@Composable
+private fun Tile(content: @Composable () -> Unit) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) { content() }
     }
-    message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 }

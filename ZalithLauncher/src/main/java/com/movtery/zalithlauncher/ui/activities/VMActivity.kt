@@ -87,6 +87,7 @@ import com.movtery.zalithlauncher.game.launch.GameService
 import com.movtery.zalithlauncher.game.launch.JvmLaunchInfo
 import com.movtery.zalithlauncher.game.launch.JvmLauncher
 import com.movtery.zalithlauncher.game.launch.LaunchConfig
+import com.movtery.zalithlauncher.utils.GamePresenceLink
 import com.movtery.zalithlauncher.game.perf.RkbSessionStats
 import com.movtery.zalithlauncher.game.launch.Launcher
 import com.movtery.zalithlauncher.game.launch.handler.AbstractHandler
@@ -389,6 +390,11 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
 
         val bundle = intent.extras ?: throw IllegalStateException("Unknown VM launch state!")
 
+        // Only a Minecraft session (not a jar run) is reported to Discord
+        val presenceVersion = if (bundle.getBoolean(INTENT_RUN_GAME)) {
+            bundle.getParcelableSafely(INTENT_GAME_CONFIG, LaunchConfig::class.java)?.version?.getVersionName()
+        } else null
+
         vmViewModel.initSession(
             activity = this,
             bundle = bundle,
@@ -396,6 +402,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
             eventViewModel = eventViewModel,
             gamepadViewModel = gamepadViewModel,
             exitListener = { exitCode: Int, isSignal: Boolean ->
+                presenceLink.stop()
                 stopAllService()
                 if (exitCode != 0) {
                     val logPath = withLauncher {
@@ -412,6 +419,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
         //设置画面渲染输出回调
         CallbackBridge.setGraphicOutputListener {
             withHandler { onGraphicOutput() }
+            presenceVersion?.let { presenceLink.start(it) }
         }
 
         window?.apply {
@@ -657,6 +665,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
     }
 
     override fun onDestroy() {
+        presenceLink.stop()
         getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayListener)
         com.movtery.zalithlauncher.game.perf.RkbSessionStats.stop()
         stopAllService()
@@ -665,6 +674,8 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
         FliteTts.shutdown()
         super.onDestroy()
     }
+
+    private val presenceLink by lazy { GamePresenceLink(applicationContext) }
 
     private fun stopAllService() {
         stopService(Intent(this, GameService::class.java))

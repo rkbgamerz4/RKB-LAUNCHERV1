@@ -168,6 +168,11 @@
                 android:value="Run Java Virtual Machine for game or server tasks" />
         </service>
 
+        <!-- Launcher process: learns from the game process when Minecraft starts and ends -->
+        <service
+            android:name=".utils.GamePresenceService"
+            android:exported="false" />
+
         <service
             android:name=".game.launch.GameService"
             android:enabled="true"

@@ -1278,7 +1278,6 @@
     <string name="about_launcher_author_movtery_title"> </string>
     <string name="about_launcher_author_movtery_text">Author of Zalith Launcher 2, the base of %s</string>
     <string name="about_launcher_project_link">Project Link</string>
-    <string name="about_launcher_description">Android launcher for Minecraft: Java Edition, based on Zalith Launcher 2. Licensed under GPL-3.0.</string>
     <string name="about_sponsor">Sponsorship Support</string>
     <string name="about_acknowledgements_title">Acknowledgements</string>
     <string name="about_acknowledgements_pojav_text">%s uses the launch backend from PojavLauncher</string>

@@ -93,49 +93,13 @@ fun AboutInfoScreen(
             isVisible = isVisible,
             contentPadding = PaddingValues(all = 12.dp)
         ) { scope ->
-            // ARVEX header: logo, name, version, description and base-project credit
+            // ARVEX header, identity card, owner and base-project attributions
             animatedItem(scope) { yOffset ->
-                val context = LocalContext.current
-                val appName = remember(context) {
-                    context.applicationInfo.loadLabel(context.packageManager).toString()
-                }
-                val version = remember(context) {
-                    context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
-                }
-                ChunkLayout(
+                ArvexAboutHeader(
                     modifier = Modifier.offset { IntOffset(x = 0, y = yOffset.roundToPx()) },
-                    title = stringResource(R.string.about_launcher_title)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Image(
-                                modifier = Modifier.size(64.dp),
-                                painter = painterResource(R.drawable.arvex_icon_foreground),
-                                contentDescription = null
-                            )
-                            Column {
-                                Text(text = appName, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = stringResource(R.string.about_launcher_version, version),
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text(
-                                    text = stringResource(R.string.about_launcher_description),
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        }
-                        LinkIconItem(
-                            icon = painterResource(R.drawable.img_avatar_movtery),
-                            title = "MovTery",
-                            text = stringResource(R.string.about_launcher_author_movtery_text, appName),
-                            openLink = { openLink("https://github.com/ZalithLauncher/ZalithLauncher2") }
-                        )
-                    }
-                }
+                    openLicense = openLicense,
+                    openLink = openLink
+                )
             }
 
             // 鸣谢板块
@@ -196,13 +160,6 @@ fun AboutInfoScreen(
                             openLink = { openLink("https://github.com/Meloong-Git/PCL") }
                         )
                         LinkIconItem(
-                            icon = painterResource(R.drawable.img_launcher_pojav),
-                            title = "PojavLauncher",
-                            text = stringResource(R.string.about_acknowledgements_pojav_text, BuildKeys.LAUNCHER_SHORT_NAME),
-                            openLicense = { openLicense(R.raw.lgpl_3_license) },
-                            openLink = { openLink("https://github.com/PojavLauncherTeam/PojavLauncher") }
-                        )
-                        LinkIconItem(
                             icon = painterResource(R.drawable.ic_github),
                             title = stringResource(R.string.about_acknowledgements_github_community),
                             text = stringResource(R.string.about_acknowledgements_github_community_text),
@@ -247,6 +204,10 @@ fun AboutInfoScreen(
                         }
                     }
                 }
+            }
+
+            animatedItem(scope) { yOffset ->
+                ArvexAboutFooter(Modifier.offset { IntOffset(x = 0, y = yOffset.roundToPx()) })
             }
         }
     }

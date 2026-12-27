@@ -13,13 +13,11 @@ enum class DevicePreset(
     val title: String,
     val resolution: Int,
     val vsync: Boolean,
-    val alternateSurface: Boolean,
-    /** Reference settings ARVEX cannot apply, shown to the player. */
-    val unavailable: String
+    val alternateSurface: Boolean
 ) {
-    Low("low", "4GB", "4GB RAM Phone (Efficient)", 70, false, false, "FSR 50% and Performance mode"),
-    Medium("med", "6GB", "6GB RAM Phone (Balanced)", 85, true, true, "FSR 25%"),
-    High("high", "8GB+", "8GB+ RAM Phone (Flagship)", 100, true, true, "Maximum mode");
+    Low("low", "4GB", "4GB RAM Phone (Efficient)", 70, false, false),
+    Medium("med", "6GB", "6GB RAM Phone (Balanced)", 85, true, true),
+    High("high", "8GB+", "8GB+ RAM Phone (Flagship)", 100, true, true);
 
     /**
      * Heap in MiB for a device with [totalMb] physical RAM whose safe ceiling is [maxMb],
