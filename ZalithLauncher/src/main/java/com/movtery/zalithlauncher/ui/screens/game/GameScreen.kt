@@ -90,6 +90,7 @@ import com.movtery.zalithlauncher.game.support.touch_controller.touchControllerT
 import com.movtery.zalithlauncher.game.version.installed.Version
 import com.movtery.zalithlauncher.path.PathManager
 import com.movtery.zalithlauncher.setting.AllSettings
+import com.movtery.zalithlauncher.setting.enums.MouseControlMode
 import com.movtery.zalithlauncher.setting.enums.isLauncherInDarkTheme
 import com.movtery.zalithlauncher.setting.enums.toAction
 import com.movtery.zalithlauncher.terracotta.Terracotta
@@ -298,6 +299,13 @@ private class GameViewModel(
                     isPressed = pressed,
                     onSwitchIME = { onChangeTextInputMode(null) },
                     onSwitchMenu = { switchMenu() },
+                    onSwitchMouseMode = {
+                        AllSettings.mouseControlMode.save(
+                            if (AllSettings.mouseControlMode.getValue() == MouseControlMode.SLIDE) {
+                                MouseControlMode.CLICK
+                            } else MouseControlMode.SLIDE
+                        )
+                    },
                     onSingleScrollUp = { mouseScrollUpEvent.scrollSingle() },
                     onSingleScrollDown = { mouseScrollDownEvent.scrollSingle() },
                     onLongScrollUp = { mouseScrollUpEvent.scrollLongPress() },

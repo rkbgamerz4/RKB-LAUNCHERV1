@@ -482,6 +482,9 @@ object AllSettings : SettingsRegistry() {
      */
     val controlLayout = stringSetting("controlLayout", "")
 
+    /** Set once the ARVEX default layout has been added, so deleting it is respected. */
+    val arvexControlsAdded = boolSetting("arvexControlsAdded", false)
+
     //Other
     /**
      * 当前选择的账号

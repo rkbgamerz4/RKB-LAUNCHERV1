@@ -66,7 +66,7 @@ object RkbDiscord {
     /** Minecraft drew its first frame. */
     fun gameStarted(versionName: String) {
         playing = true
-        details = "Playing Minecraft $versionName".trim()
+        details = "Minecraft $versionName".trim()
         startSeconds = System.currentTimeMillis() / 1000
         sendPresence()
     }
@@ -85,7 +85,7 @@ object RkbDiscord {
 
     private fun sendPresence() {
         if (!playing || !loaded || discordInstalled == false) return
-        runCatching { nativeSetPresence(details, "ARVEX Launcher", startSeconds) }
+        runCatching { nativeSetPresence(details, "Playing", startSeconds) }
     }
 
     /** Called from native code (main thread, via RunCallbacks). */

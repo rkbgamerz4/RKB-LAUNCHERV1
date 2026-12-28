@@ -33,6 +33,7 @@ import com.movtery.zalithlauncher.setting.AllSettings
 import com.movtery.zalithlauncher.utils.file.readString
 import com.movtery.zalithlauncher.utils.logging.Logger
 import kotlinx.coroutines.CoroutineScope
+import com.movtery.layer_controller.compat.ArvexDefaultControls
 import com.movtery.layer_controller.compat.ControlImportGeometry
 import com.movtery.layer_controller.compat.ControlLayoutImporters
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +49,7 @@ import java.io.File
 import java.io.InputStream
 
 private const val TAG = "ControlManager"
+private const val ARVEX_LAYOUT_FILE = "arvex_default.json"
 
 /**
  * 控制布局管理者
@@ -83,8 +85,13 @@ object ControlManager {
                 .filter { file ->
                     file.isFile && file.exists() && file.extension.equals("json", true)
                 }
-            if (files.isEmpty()) {
-                unpackDefaultControl(context)
+            val fresh = files.isEmpty()
+            // Added once for existing installs (without changing their selection), and selected
+            // whenever there is no layout at all
+            if (fresh || !AllSettings.arvexControlsAdded.getValue()) {
+                val added = unpackArvexControl(context)
+                if (added != null && fresh) AllSettings.controlLayout.save(added.name)
+                if (added == null && fresh) unpackDefaultControl(context)
             }
             refresh()
         }
@@ -149,6 +156,22 @@ object ControlManager {
 
         _selectedLayout.update { layout }
     }
+
+    /**
+     * Writes the ARVEX default layout, converted for this screen. An existing file is never
+     * overwritten, so edits to it survive updates.
+     */
+    private fun unpackArvexControl(context: Context): File? = runCatching {
+        val file = File(PathManager.DIR_CONTROL_LAYOUTS, ARVEX_LAYOUT_FILE)
+        if (!file.exists()) {
+            val json = context.assets.open("arvex_default_controls.json").use { it.readString() }
+            ArvexDefaultControls.build(json, ControlImportGeometry.fromContext(context)).saveToFile(file)
+        }
+        AllSettings.arvexControlsAdded.save(true)
+        file
+    }.onFailure { e ->
+        Logger.warning(TAG, "Failed to add the ARVEX default control layout", e)
+    }.getOrNull()
 
     /**
      * 解压默认控制布局

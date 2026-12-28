@@ -18,6 +18,7 @@
 
 package com.movtery.zalithlauncher.ui.control.event
 
+import com.movtery.layer_controller.compat.ArvexDefaultControls
 import com.movtery.inputmap.keycodes.ControlEventKeycode
 import org.lwjgl.glfw.CallbackBridge
 
@@ -62,6 +63,7 @@ fun launcherEvent(
     isPressed: Boolean,
     onSwitchIME: () -> Unit,
     onSwitchMenu: () -> Unit,
+    onSwitchMouseMode: () -> Unit,
     onSingleScrollUp: () -> Unit,
     onSingleScrollDown: () -> Unit,
     onLongScrollUp: () -> Unit,
@@ -77,6 +79,7 @@ fun launcherEvent(
             when (eventKey) {
                 LAUNCHER_EVENT_SWITCH_IME -> onSwitchIME()
                 LAUNCHER_EVENT_SWITCH_MENU -> onSwitchMenu()
+                ArvexDefaultControls.EVENT_SWITCH_MOUSE_MODE -> onSwitchMouseMode()
                 LAUNCHER_EVENT_SCROLL_UP_SINGLE -> onSingleScrollUp()
                 LAUNCHER_EVENT_SCROLL_DOWN_SINGLE -> onSingleScrollDown()
             }

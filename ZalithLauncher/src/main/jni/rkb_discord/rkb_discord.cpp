@@ -91,6 +91,22 @@ Java_com_movtery_zalithlauncher_utils_RkbDiscord_nativeSetPresence(JNIEnv* env, 
         ts.SetStart(static_cast<uint64_t>(startSeconds) * 1000ULL);
         activity.SetTimestamps(ts);
     }
+    // Uses the image uploaded as "arvex_logo" under the application's Rich Presence art assets
+    discordpp::ActivityAssets assets;
+    assets.SetLargeImage("arvex_logo");
+    assets.SetLargeText("ARVEX Launcher");
+    activity.SetAssets(assets);
+
+    // Order matters: Discord shows buttons in the order they are added
+    discordpp::ActivityButton discord;
+    discord.SetLabel("Join Server");
+    discord.SetUrl("https://discord.gg/xMTzeruWkV");
+    activity.AddButton(discord);
+    discordpp::ActivityButton youtube;
+    youtube.SetLabel("YouTube");
+    youtube.SetUrl("https://youtube.com/@arvexlauncher?si=AxJa5XEP4tNQjRpF");
+    activity.AddButton(youtube);
+
     g_client->UpdateRichPresence(activity, [](discordpp::ClientResult r) {
         if (r.Successful()) emit("presence", "ok", "");
         else emit("error", "presence: " + r.Error(), "");

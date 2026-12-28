@@ -392,7 +392,8 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
 
         // Only a Minecraft session (not a jar run) is reported to Discord
         val presenceVersion = if (bundle.getBoolean(INTENT_RUN_GAME)) {
-            bundle.getParcelableSafely(INTENT_GAME_CONFIG, LaunchConfig::class.java)?.version?.getVersionName()
+            bundle.getParcelableSafely(INTENT_GAME_CONFIG, LaunchConfig::class.java)?.version
+                ?.let { it.getVersionInfo()?.minecraftVersion ?: it.getVersionName() }
         } else null
 
         vmViewModel.initSession(
