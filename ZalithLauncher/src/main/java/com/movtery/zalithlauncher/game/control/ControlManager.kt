@@ -1,4 +1,3 @@
-
 /*
  * Zalith Launcher 2
  * Copyright (C) 2025 MovTery <movtery228@qq.com> and contributors
@@ -74,11 +73,11 @@ object ControlManager {
     /**
      * 获取一个新的布局文件文件，名称随机
      */
-    private fun getNewRandomFile() =
-        File(PathManager.DIR_CONTROL_LAYOUTS, "${newRandomFileName()}.json")
+    private fun getNewRandomFile() = File(PathManager.DIR_CONTROL_LAYOUTS, "${newRandomFileName()}.json")
 
     /**
      * 检查当前是否不存在控制布局，不存在则解压一份默认控制布局
+     * @param context 访问assets的上下文
      */
     fun checkDefaultAndRefresh(context: Context) {
         scope.launch(Dispatchers.IO) {
@@ -86,21 +85,14 @@ object ControlManager {
                 .filter { file ->
                     file.isFile && file.exists() && file.extension.equals("json", true)
                 }
-
             val fresh = files.isEmpty()
-
+            // Added once for existing installs (without changing their selection), and selected
+            // whenever there is no layout at all
             if (fresh || !AllSettings.arvexControlsAdded.getValue()) {
                 val added = unpackArvexControl(context)
-
-                if (added != null && fresh) {
-                    AllSettings.controlLayout.save(added.name)
-                }
-
-                if (added == null && fresh) {
-                    unpackDefaultControl(context)
-                }
+                if (added != null && fresh) AllSettings.controlLayout.save(added.name)
+                if (added == null && fresh) unpackDefaultControl(context)
             }
-
             refresh()
         }
     }
@@ -111,19 +103,14 @@ object ControlManager {
             _isRefreshing.update { true }
 
             _dataList.update { emptyList() }
-
             PathManager.DIR_CONTROL_LAYOUTS.listFiles()?.mapNotNull { file ->
-                if (!(file.isFile && file.exists() && file.extension.equals("json", true))) {
-                    return@mapNotNull null
-                }
+                if (!(file.isFile && file.exists() && file.extension.equals("json", true))) return@mapNotNull null
 
                 var isSupport = true
-
                 val layout: ControlLayout = try {
                     loadLayoutFromFile(file)
                 } catch (_: IllegalArgumentException) {
                     isSupport = false
-
                     runCatching {
                         loadLayoutFromFileUncheck(file)
                     }.onFailure { e ->
@@ -147,8 +134,8 @@ object ControlManager {
                     }
                 }
             }
-
             checkSettings()
+
             _isRefreshing.update { false }
         }
     }
@@ -159,13 +146,9 @@ object ControlManager {
     private fun checkSettings() {
         val setting = AllSettings.controlLayout.getValue()
 
-        val layout = _dataList.value.find {
-            it.file.name == setting && it.isSupport
-        } ?: dataList.value.firstOrNull {
-            it.isSupport
-        }?.also {
-            AllSettings.controlLayout.save(it.file.name)
-        }
+        val layout = _dataList.value.find { it.file.name == setting && it.isSupport }
+            ?: dataList.value.firstOrNull { it.isSupport }
+                ?.also { AllSettings.controlLayout.save(it.file.name) }
 
         if (layout == null) {
             AllSettings.controlLayout.reset()
@@ -175,35 +158,20 @@ object ControlManager {
     }
 
     /**
-     * Writes the ARVEX default layout, converted for this screen.
-     * An existing file is never overwritten.
+     * Writes the ARVEX default layout, converted for this screen. An existing file is never
+     * overwritten, so edits to it survive updates.
      */
-    private suspend fun unpackArvexControl(context: Context): File? =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val file = File(PathManager.DIR_CONTROL_LAYOUTS, ARVEX_LAYOUT_FILE)
-
-                if (!file.exists()) {
-                    val json = context.assets
-                        .open("arvex_default_controls.json")
-                        .use { it.readString() }
-
-                    ArvexDefaultControls.build(
-                        json,
-                        ControlImportGeometry.fromContext(context)
-                    ).saveToFile(file)
-                }
-
-                AllSettings.arvexControlsAdded.save(true)
-                file
-            }.onFailure { e ->
-                Logger.warning(
-                    TAG,
-                    "Failed to add the ARVEX default control layout",
-                    e
-                )
-            }.getOrNull()
+    private fun unpackArvexControl(context: Context): File? = runCatching {
+        val file = File(PathManager.DIR_CONTROL_LAYOUTS, ARVEX_LAYOUT_FILE)
+        if (!file.exists()) {
+            val json = context.assets.open("arvex_default_controls.json").use { it.readString() }
+            ArvexDefaultControls.build(json, ControlImportGeometry.fromContext(context)).saveToFile(file)
         }
+        AllSettings.arvexControlsAdded.save(true)
+        file
+    }.onFailure { e ->
+        Logger.warning(TAG, "Failed to add the ARVEX default control layout", e)
+    }.getOrNull()
 
     /**
      * 解压默认控制布局
@@ -213,12 +181,7 @@ object ControlManager {
     ) = withContext(Dispatchers.IO) {
         try {
             val file = getNewRandomFile()
-
-            context.copyAssetFile(
-                fileName = "default_layout.json",
-                output = file,
-                overwrite = false
-            )
+            context.copyAssetFile(fileName = "default_layout.json", output = file, overwrite = false)
         } catch (e: Exception) {
             Logger.warning(TAG, "Failed to unpack default control layout", e)
         }
@@ -229,7 +192,6 @@ object ControlManager {
      */
     fun selectControl(data: ControlData) {
         if (!data.file.exists() || !data.isSupport) return
-
         AllSettings.controlLayout.save(data.file.name)
         _selectedLayout.update { data }
     }
@@ -240,7 +202,6 @@ object ControlManager {
     fun deleteControl(data: ControlData) {
         scope.launch(Dispatchers.IO) {
             if (!data.file.exists()) return@launch
-
             FileUtils.deleteQuietly(data.file)
             refresh()
         }
@@ -258,15 +219,13 @@ object ControlManager {
                 refresh()
                 return@launch
             }
-
             val layout = data.controlLayout.pack()
-
             try {
                 layout.saveToFile(data.file)
             } catch (e: Exception) {
                 submitError(e)
+//                FileUtils.deleteQuietly(data.file)
             }
-
             refresh()
         }
     }
@@ -284,61 +243,58 @@ object ControlManager {
         targetVersion: Version? = null
     ) = withContext(Dispatchers.IO) {
         val file = getNewRandomFile()
-
         try {
             inputStream.use { stream ->
                 val jsonString = stream.readString()
-
+                // Adapters only convert foreign schemas into the normal RKB model.
+                // Anything unrecognised keeps using the original RKB loader.
+                //
+                // Use the application viewport, not Resources.getSystem(): the
+                // system Resources is not attached to a display and can report a
+                // 0x0 size, which collapsed every imported control to (0, 0).
                 val geometry = ControlImportGeometry.fromContext(context)
-
                 val imported = ControlLayoutImporters.importIfSupported(
                     json = jsonString,
                     geometry = geometry,
                     layoutName = "Pojav import"
                 )
-
                 if (imported != null && imported.warnings.isNotEmpty()) {
                     onWarnings(imported.warnings)
                 }
-
                 val layout = imported?.layout ?: loadLayoutFromString(jsonString)
-
                 layout.saveToFile(file)
 
+                // Saving alone is not enough: gameplay resolves the layout from
+                // the global/per-version selection, so an imported file that is
+                // never selected leaves the previous (possibly collapsed)
+                // layout active. Select the freshly imported file immediately.
                 val data = ControlData(
                     file = file,
                     controlLayout = ObservableControlLayout(layout),
                     isSupport = true
                 )
-
                 selectControl(data)
 
+                // Version.getControlPath() prefers versionConfig.control over the global
+                // setting. Without this, importing while a version override is active
+                // leaves gameplay loading the previous (possibly collapsed) file.
                 if (targetVersion != null) {
                     runCatching {
                         val config = targetVersion.getVersionConfig()
                         val previous = config.control
-
                         config.control = file.name
                         config.saveWithThrowable()
-
                         Logger.info(
                             TAG,
                             "Updated per-version control override from " +
                                 "${previous.ifEmpty { "<none>" }} to ${file.name}."
                         )
                     }.onFailure { e ->
-                        Logger.warning(
-                            TAG,
-                            "Failed to update the per-version control override.",
-                            e
-                        )
+                        Logger.warning(TAG, "Failed to update the per-version control override.", e)
                     }
                 }
 
-                val normalButtons = layout.layers.flatMap {
-                    it.normalButtons
-                }
-
+                val normalButtons = layout.layers.flatMap { it.normalButtons }
                 Logger.info(
                     TAG,
                     "Imported control layout ${file.name} from " +
@@ -347,7 +303,6 @@ object ControlManager {
                         "distinctPositions=${normalButtons.map { it.position }.distinct().size}"
                 )
             }
-
             onFinished()
         } catch (e: SerializationException) {
             FileUtils.deleteQuietly(file)

@@ -80,3 +80,6 @@ Also unverified: Mods rail item opens the per-instance mod manager directly.
 ## Device presets (uncompiled)
 - `game/perf/DevicePreset.kt` adapts the preset values and heap rule of Zero Launcher's device optimizer
   (GPL-3.0, https://github.com/VenZ9/Zero-Launcher). Kept here and in the source header as attribution; not part of ARVEX branding.
+
+## LTW renderer (uncompiled here)
+- `third_party/LTW` is vendored from https://github.com/MojoLauncher/LTW (LGPL-3.0); see `ARVEX_VENDORED.txt` there.

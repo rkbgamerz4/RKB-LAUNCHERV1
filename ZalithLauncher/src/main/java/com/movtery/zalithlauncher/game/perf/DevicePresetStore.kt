@@ -1,6 +1,5 @@
 package com.movtery.zalithlauncher.game.perf
 
-import com.movtery.zalithlauncher.setting.unit.getOrMin
 import android.app.ActivityManager
 import android.content.Context
 import com.movtery.zalithlauncher.setting.AllSettings

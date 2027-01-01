@@ -18,6 +18,7 @@
 
 package com.movtery.zalithlauncher.game.launch
 
+import com.movtery.zalithlauncher.game.perf.resolveProcessorCount
 import android.content.Context
 import android.os.Build
 import android.os.LocaleList
@@ -350,7 +351,8 @@ abstract class Launcher(
         args.purgeArg("-Dorg.lwjgl.opengl.libname")
         // Don't let the user specify a custom Freetype library (as the user is unlikely to specify a version compiled for Android)
         args.purgeArg("-Dorg.lwjgl.freetype.libname")
-        // Overridden by us to specify the exact number of cores that the android system has
+        // Android's core count, unless the player chose a valid lower one (useful for benchmarking)
+        val processors = resolveProcessorCount(args, java.lang.Runtime.getRuntime().availableProcessors())
         args.purgeArg("-XX:ActiveProcessorCount")
 
         //Add automatically generated args
@@ -372,7 +374,7 @@ abstract class Launcher(
         args.add("-Dorg.lwjgl.system.allocator=system")
 
         // Some phones are not using the right number of cores, fix that
-        args.add("-XX:ActiveProcessorCount=${java.lang.Runtime.getRuntime().availableProcessors()}")
+        args.add("-XX:ActiveProcessorCount=$processors")
     }
 
     protected fun MutableList<String>.purgeArg(argStart: String) {

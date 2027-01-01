@@ -139,7 +139,6 @@ private fun RkbProfileSection() {
         }
     }
     Text(selected.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(selected.target, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(
         "Suggested Minecraft video settings (the launcher never changes them): " + selected.suggestions.joinToString(" "),
         style = MaterialTheme.typography.labelSmall,

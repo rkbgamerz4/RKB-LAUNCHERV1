@@ -42,6 +42,7 @@ import com.movtery.zalithlauncher.game.perf.ActivePreset
 import com.movtery.zalithlauncher.game.perf.DevicePresetStore
 import com.movtery.zalithlauncher.game.perf.RkbSessionStats
 import com.movtery.zalithlauncher.game.perf.isHeapArg
+import com.movtery.zalithlauncher.game.perf.isHeapSizeArg
 import com.movtery.zalithlauncher.game.perf.withoutHeapArgs
 import com.movtery.zalithlauncher.game.plugin.Plugin
 import com.movtery.zalithlauncher.game.plugin.driver.DriverPluginManager
@@ -50,6 +51,7 @@ import com.movtery.zalithlauncher.game.plugin.renderer_v2.RendererV2Data
 import com.movtery.zalithlauncher.game.plugin.renderer_v2.data.VersionEnvStorage
 import com.movtery.zalithlauncher.game.renderer.Renderers
 import com.movtery.zalithlauncher.game.renderer.renderers.GL4ESRenderer
+import com.movtery.zalithlauncher.game.renderer.renderers.LTWRenderer
 import com.movtery.zalithlauncher.game.renderer.renderers.NGGL4ESRenderer
 import com.movtery.zalithlauncher.game.support.touch_controller.ControllerProxy
 import com.movtery.zalithlauncher.game.version.installed.Version
@@ -321,8 +323,9 @@ class GameLauncher(
 
         return launchJvm(
             context = activity,
-            // Version JSON arguments are appended last, so their heap options must not override a preset
-            jvmArgs = if (activePreset != null) withoutHeapArgs(launchArgs) else launchArgs,
+            // Version JSON arguments are appended last, so their heap options must not override the chosen RAM
+            jvmArgs = if (activePreset != null) withoutHeapArgs(launchArgs)
+            else withoutHeapArgs(launchArgs, matches = ::isHeapSizeArg),
             userHome = version.getGameHome(),
             userArgs = customArgs,
             screenSize = screenSize
@@ -547,7 +550,8 @@ private fun setRendererEnv(envMap: MutableMap<String, String>, version: Version)
 
     if (RendererPluginManager.selectedRendererPlugin != null) return
 
-    if (renderer != GL4ESRenderer && renderer != NGGL4ESRenderer) {
+    // LTW is not Mesa: these overrides would also make it report a GL version it does not have
+    if (renderer != GL4ESRenderer && renderer != NGGL4ESRenderer && renderer != LTWRenderer) {
         envMap["MESA_LOADER_DRIVER_OVERRIDE"] = "zink"
         val shaderCacheDir = File(PathManager.DIR_FILES_PRIVATE, "shadercache")
         if (shaderCacheDir.ensureDirectorySilently()) {

@@ -19,9 +19,12 @@
 package com.movtery.zalithlauncher.setting
 
 import android.content.Context
+import java.io.File
+import android.os.Build
 import com.movtery.zalithlauncher.utils.device.Architecture
 import com.movtery.zalithlauncher.utils.platform.bytesToMB
 import com.movtery.zalithlauncher.utils.platform.getTotalMemory
+import com.movtery.zalithlauncher.utils.readGlStrings
 import com.movtery.zalithlauncher.utils.string.splitPreservingQuotes
 
 private const val LWJGL_LIB_NAME_ARG = "-Dorg.lwjgl.opengl.libname="
@@ -36,9 +39,43 @@ fun loadAllSettings(context: Context, reloadAll: Boolean = false) {
         val ram = findBestRAMAllocation(context)
         AllSettings.ramAllocation.save(ram)
     }
+    applyPerformanceDefaults(context)
     val jvmArgs = AllSettings.jvmArgs.getValue()
     jvmArgs.splitPreservingQuotes().find { it.startsWith(LWJGL_LIB_NAME_ARG) }?.let { arg ->
         AllSettings.jvmArgs.save(jvmArgs.replace(arg, ""))
+    }
+}
+
+/**
+ * Gives the surface type and resolution device-based defaults. Only settings that were never
+ * saved are touched, so anything the player chose stays as it is.
+ */
+private fun applyPerformanceDefaults(context: Context) {
+    val stored = launcherMMKV()
+    val needsSurface = !stored.containsKey(AllSettings.useSurfaceView.key)
+    val needsResolution = !stored.containsKey(AllSettings.resolutionRatio.key)
+    if (!needsSurface && !needsResolution) return
+
+    val metrics = context.resources.displayMetrics
+    val minSide = minOf(metrics.widthPixels, metrics.heightPixels)
+    if (minSide <= 0) return
+    val cores = Runtime.getRuntime().availableProcessors()
+    fun maxFrequency(core: Int) = runCatching {
+        File("/sys/devices/system/cpu/cpu$core/cpufreq/cpuinfo_max_freq").readText().trim()
+    }.getOrNull()
+    val first = maxFrequency(0)
+    val powerful = PerformanceDefaults.isPowerful(
+        sdk = Build.VERSION.SDK_INT,
+        totalRamMb = getTotalMemory(context).bytesToMB().toInt(),
+        minSidePx = minSide,
+        cores = cores,
+        allCoresSameSpeed = first != null && first == maxFrequency(cores - 1)
+    )
+
+    if (needsSurface) AllSettings.useSurfaceView.save(powerful)
+    if (needsResolution) {
+        val entryGpu = PerformanceDefaults.isEntryLevelGpu(runCatching { readGlStrings()?.second }.getOrNull())
+        AllSettings.resolutionRatio.save(PerformanceDefaults.resolutionPercent(minSide, powerful, entryGpu))
     }
 }
 

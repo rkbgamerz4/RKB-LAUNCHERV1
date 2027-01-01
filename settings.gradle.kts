@@ -39,3 +39,6 @@ include(":CardGrid")
 include(":Terracotta")
 include(":InputMap")
 include(":Guide")
+// LTW renderer, vendored from https://github.com/MojoLauncher/LTW
+include(":ltw")
+project(":ltw").projectDir = file("third_party/LTW/ltw")

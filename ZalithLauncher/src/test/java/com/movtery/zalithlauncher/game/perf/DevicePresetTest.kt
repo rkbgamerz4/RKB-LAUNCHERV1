@@ -46,6 +46,19 @@ class DevicePresetTest {
         assertEquals(listOf("-Xss2m"), withoutHeapArgs(args))
     }
 
+    @Test fun onlySizeArgsStrippedWithoutPreset() {
+        val args = listOf("-Xmx512M", "-Xms64M", "-XX:MaxHeapSize=1g", "@f", "mio.Wrapper", "-Xmx1")
+        assertEquals(listOf("-XX:MaxHeapSize=1g", "@f", "mio.Wrapper", "-Xmx1"),
+            withoutHeapArgs(args, matches = ::isHeapSizeArg))
+    }
+
+    @Test fun processorCount() {
+        assertEquals(8, resolveProcessorCount(emptyList(), 8))
+        assertEquals(6, resolveProcessorCount(listOf("-XX:ActiveProcessorCount=6"), 8))
+        assertEquals(8, resolveProcessorCount(listOf("-XX:ActiveProcessorCount=99"), 8))
+        assertEquals(8, resolveProcessorCount(listOf("-XX:ActiveProcessorCount=zero"), 8))
+    }
+
     @Test fun backupRoundTrip() {
         val backup = PresetBackup(2048, "PERCENTAGE", 100, false, true)
         assertEquals(backup, PresetBackup.decode(backup.encode()))

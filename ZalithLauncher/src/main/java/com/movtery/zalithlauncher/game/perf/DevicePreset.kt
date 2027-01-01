@@ -53,11 +53,25 @@ fun isHeapArg(arg: String): Boolean =
         "-XX:VMOptionsFile=", "-XX:Flags=", "@"
     ).any { arg.startsWith(it) }
 
-/** Removes heap options from the JVM part of [args] (before [boundary]); game arguments are kept. */
-fun withoutHeapArgs(args: List<String>, boundary: String = "mio.Wrapper"): List<String> {
+/** The two options the launcher itself sets from the selected RAM. */
+fun isHeapSizeArg(arg: String): Boolean = arg.startsWith("-Xms") || arg.startsWith("-Xmx")
+
+/** Removes matching options from the JVM part of [args] (before [boundary]); game arguments are kept. */
+fun withoutHeapArgs(
+    args: List<String>,
+    boundary: String = "mio.Wrapper",
+    matches: (String) -> Boolean = ::isHeapArg
+): List<String> {
     val end = args.indexOf(boundary).let { if (it < 0) args.size else it }
-    return args.subList(0, end).filterNot(::isHeapArg) + args.subList(end, args.size)
+    return args.subList(0, end).filterNot(matches) + args.subList(end, args.size)
 }
+
+/** The player's -XX:ActiveProcessorCount if it is between 1 and [available], otherwise [available]. */
+fun resolveProcessorCount(args: List<String>, available: Int): Int =
+    args.lastOrNull { it.startsWith("-XX:ActiveProcessorCount=") }
+        ?.substringAfter('=')?.toIntOrNull()
+        ?.takeIf { it in 1..available }
+        ?: available
 
 /** The player's values from before the first preset, so they can be restored. */
 data class PresetBackup(

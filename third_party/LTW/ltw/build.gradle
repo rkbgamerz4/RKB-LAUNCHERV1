@@ -1,0 +1,36 @@
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace "git.artdeell.ltw"
+    compileSdk 34
+    defaultConfig {
+        minSdk 21
+        // Match the app's -Darch so CI does not compile unused ABIs
+        def abi = [arm: "armeabi-v7a", arm64: "arm64-v8a", x86: "x86", x86_64: "x86_64"][System.getProperty("arch", "all")]
+        if (abi != null) {
+            ndk { abiFilters abi }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    ndkVersion = "28.2.13676358"
+    externalNativeBuild {
+        cmake {
+            path file('src/main/tinywrapper/CMakeLists.txt')
+        }
+    }
+}
+
+dependencies {
+}

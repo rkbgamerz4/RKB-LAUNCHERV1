@@ -1,0 +1,4 @@
+LTW (Large Thin Wrapper), LGPL-3.0, copyright (c) 2025 artDev, SerpentSpirale, CADIndie.
+Source: https://github.com/MojoLauncher/LTW  commit ec0e899247bf79e93159c9e63e01cad2a54449d4
+Only change: ltw/build.gradle (no release signing config, build only the ABI selected with -Darch).
+The C sources are unchanged.
